@@ -1,15 +1,17 @@
 {
   "name": "ov-quality",
   "private": true,
-  "version": "0.4.0-dev",
+  "version": "0.5.0-dev",
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs",
+    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs admin.test.mjs page.test.cjs",
     "build": "esbuild client.mjs dsh.mjs --bundle --platform=node --format=esm --outdir=dist --out-extension:.js=.mjs && node build-flow.mjs"
   },
   "magpie": {
     "name": "OV Quality (candidate preview)",
+    "page": {"title":"OpenViking","titles":{"zh":"OpenViking 记忆"},"file":"page/index.html","icon":"page/icon.svg"},
+    "permissions": [],
     "hooks": "./hooks.mjs",
     "options": {
       "enabled": false,
@@ -50,6 +52,11 @@
     "review.mjs",
     "dist/client.mjs",
     "dist/hermes_flow.py",
-    "dist/dsh.mjs"
+    "dist/dsh.mjs",
+    "admin.mjs",
+    "page/index.html",
+    "page/app.js",
+    "page/style.css",
+    "page/icon.svg"
   ]
 }

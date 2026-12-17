@@ -405,7 +405,24 @@ try {
         env: { ...process.env, OV_QUALITY_PUBLISH: "create-only" },
       }),
     );
+  const panel = (input) =>
+    JSON.parse(
+      execFileSync(process.execPath, ["admin.mjs"], {
+        input: JSON.stringify(input),
+        encoding: "utf8",
+        env: process.env,
+      }),
+    );
+  const snapshot = panel({ action: "snapshot" });
+  assert.equal(snapshot.publishEnabled, false);
+  assert.equal(snapshot.counts.refusal, 2);
+  assert.equal(snapshot.counts.duplicate, 1);
+  assert.equal(snapshot.counts.secret, 1);
   const items = runReview(["list"]);
+  assert.deepEqual(
+    snapshot.items.map((x) => x.ticket).sort(),
+    items.map((x) => x.ticket).sort(),
+  );
   console.log("operator candidates", items.length);
   assert.equal(items.length, 8);
   const manual = items.find((x) => x.user === "Test manual only");

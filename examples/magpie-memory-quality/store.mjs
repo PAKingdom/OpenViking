@@ -94,6 +94,22 @@ export function transact(env, fn) {
         delete data.rows[id];
     }
     const result = fn(data.rows, data);
+    const decision = result?.reason;
+    if (["refusal", "secret", "duplicate"].includes(decision)) {
+      data.stats ??= {};
+      data.stats[decision] = (data.stats[decision] ?? 0) + 1;
+    }
+    if (
+      ["purged", "approved", "dismissed", "published"].includes(result?.state)
+    ) {
+      data.history ??= [];
+      data.history.unshift({
+        at: Date.now(),
+        action: result.state,
+        agent: result.agent ?? "operator",
+      });
+      data.history.length = Math.min(100, data.history.length);
+    }
     if (result?.then) throw Error("async transaction");
     data.privacy = savePrivacy(data.rows);
     sql

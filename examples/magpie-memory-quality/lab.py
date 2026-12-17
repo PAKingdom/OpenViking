@@ -49,7 +49,7 @@ def main():
                     raise RuntimeError('offline Python copy failed')
         docker('exec', name, 'touch', '/tmp/ovq-disposable-lab')
         docker('exec', name, '/tmp/magpie-bun', '--version')
-        docker('exec', name, 'mkdir', '-p', '/config/magpie', '/config/ov-quality/node_modules/@openviking', '/config/ov-quality/dist')
+        docker('exec', name, 'mkdir', '-p', '/config/magpie', '/config/ov-quality/node_modules/@openviking', '/config/ov-quality/dist', '/config/ov-quality/page')
         manifest = json.loads((ROOT / 'package.json').read_text())
         for item in ['package.json', *manifest['files'], 'node_modules/@openviking/magpie-plugin', 'lab.mjs', 'lab-hermes.py']:
             if '..' in item or Path(item).is_absolute():
