@@ -158,7 +158,7 @@ test("Magpie plugin accepts authenticated adapter envelopes once, never exposes 
   const { default: plugin } = await import("./index.mjs");
   const { sign } = await import("./sign.mjs");
   const key = "synthetic-only-".repeat(4);
-  const env = { OV_QUALITY_SIGNING_KEY: key };
+  const env = { OV_QUALITY_HOOK_KEYS: JSON.stringify({ codex: key }) };
   const { tool } = await plugin(
     {},
     { agents: ["codex"], enabled: true, manual: true },
@@ -171,9 +171,17 @@ test("Magpie plugin accepts authenticated adapter envelopes once, never exposes 
   assert.equal((await call(args)).reason, "duplicate");
   assert.equal(
     (await call(sign({ ...sample, agent: "other" }, key))).reason,
-    "excluded",
+    "unauthorized",
   );
   assert.equal((await call(sign(sample, key, 1))).reason, "unauthorized");
+  const { createHash } = await import('node:crypto');
+  const { db } = await import('./state.mjs');
+  const scope = 'hook:' + createHash('sha256').update(sample.scope).digest('hex');
+  const proposal = { scope, quote: sample.user, text: sample.user };
+  assert.deepEqual(policy.review(db, proposal, Date.now(), { quietMs: 0 }), {
+    state: 'candidate', sources: 1,
+  });
+  assert.equal(policy.review(db, { ...proposal, scope: sample.scope }).state, 'no-evidence');
   const stats = await tool.memory_status.execute({}, {});
   assert.equal(stats.pending, 1);
   assert.ok(!JSON.stringify(stats).includes(sample.user));
@@ -191,6 +199,7 @@ test("gateway callback, opt-in only and no model reply mutation", async () => {
     agents: ["demo"],
     keyIds: ["key"],
     gateway: true,
+    autoCapture: true,
   };
   const { tool } = await plugin({}, opts);
   assert.equal(

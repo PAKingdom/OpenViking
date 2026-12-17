@@ -8,7 +8,49 @@ const secret =
 const valid = (x) =>
   typeof x === "string" && x.trim().length > 0 && x.length <= 256;
 const hashProposal = (p) => digest(p.scope, p.text.normalize("NFKC").trim());
-export function record(db, t, now = Date.now()) {
+export function exclude(value, options = {}) {
+  const rules = options.excludePhrases ?? [];
+  const normalized = value.normalize("NFKC").toLowerCase();
+  if (secret.test(normalized)) return "secret";
+  if (/#(?:不记忆|临时会话|测试模式)|diagnostic only/i.test(normalized))
+    return "opt-out";
+  if (
+    !Array.isArray(rules) ||
+    rules.length > 100 ||
+    rules.some(
+      (x) =>
+        !valid(x) ||
+        normalized.includes(x.normalize("NFKC").trim().toLowerCase()),
+    )
+  )
+    return "filtered";
+  return "";
+}
+const MAX_ENTRIES = 1024;
+const MAX_OPT_OUTS = 1024;
+const optOuts = new WeakMap();
+export function sessionOptOut(db, { scope, agent, session, user }) {
+  const source = digest(scope, agent, session);
+  let state = optOuts.get(db);
+  if (state?.sources.has(source)) return true;
+  if (
+    agent === "manual" ||
+    typeof user !== "string" ||
+    !user.normalize("NFKC").includes("#临时会话")
+  )
+    return state?.blocked ?? false;
+  for (const [id, row] of Object.entries(db))
+    if (row.source === source) delete db[id];
+  if (!state) {
+    state = { sources: new Set(), blocked: false };
+    optOuts.set(db, state);
+  }
+  // Never evict a session's opt-out to make room for another.
+  if (state.sources.size >= MAX_OPT_OUTS) state.blocked = true;
+  else state.sources.add(source);
+  return true;
+}
+export function record(db, t, now = Date.now(), options = {}) {
   const { scope, agent, session, slot, revision, user, answer } = t;
   if (
     ![scope, agent, session, slot].every(valid) ||
@@ -16,19 +58,35 @@ export function record(db, t, now = Date.now()) {
     revision < 1
   )
     return { reason: "invalid" };
+  if (sessionOptOut(db, t)) return { reason: "opt-out" };
   const source = digest(scope, agent, session),
     id = digest(source, slot),
     prior = db[id];
-  const fingerprint = digest(user, answer, !!t.interrupted, !!t.rejected);
+  const fingerprint = digest(
+    user,
+    answer,
+    !!t.interrupted,
+    !!t.rejected,
+    options.excludePhrases,
+  );
+  if (!prior && Object.keys(db).length >= MAX_ENTRIES)
+    return { reason: "capacity" };
   if (prior?.revision > revision) return { reason: "stale" };
-  if (prior?.revision === revision && prior.fingerprint === fingerprint)
+  if (
+    prior &&
+    prior.fingerprint === fingerprint &&
+    (prior.revision === revision || (t.provisional && prior.provisional))
+  ) {
+    prior.revision = revision;
     return { reason: "duplicate" };
+  }
   const row = (db[id] = {
     revision,
     fingerprint,
     source,
     scopeHash: digest(scope),
-    manual: agent === "manual",
+    manual: agent === "manual" || !!t.provisional,
+    provisional: !!t.provisional,
     at: now,
   });
   const reason =
@@ -42,19 +100,19 @@ export function record(db, t, now = Date.now()) {
                 (x) => typeof x !== "string" || !x.trim() || x.length > 24000,
               )
             ? "incomplete"
-            : /#(?:不记忆|临时会话|测试模式)|diagnostic only/i.test(user)
-              ? "opt-out"
-              : secret.test(user) || secret.test(answer)
-                ? "secret"
-                : refusal.test(answer.normalize("NFKC"))
-                  ? "refusal"
-                  : "pending";
+            : exclude(user, options) ||
+              exclude(answer, options) ||
+              (refusal.test(answer.normalize("NFKC")) ? "refusal" : "pending");
   // No assistant text is retained; only pending user evidence lives in this in-memory prototype.
   if (reason === "pending") row.user = user;
   return { reason };
 }
 export function dismiss(db, p) {
-  db["deny:" + hashProposal(p)] = true;
+  const key = "deny:" + hashProposal(p);
+  if (!db[key] && Object.keys(db).length >= MAX_ENTRIES)
+    return { reason: "capacity" };
+  db[key] = true;
+  return { reason: "dismissed" };
 }
 export function review(db, p, now = Date.now(), { quietMs = 1800000 } = {}) {
   if (
@@ -64,8 +122,8 @@ export function review(db, p, now = Date.now(), { quietMs = 1800000 } = {}) {
     typeof p.text !== "string" ||
     !p.text.trim() ||
     p.text.length > 400 ||
-    secret.test(p.text) ||
-    refusal.test(p.text)
+    secret.test(p.text.normalize("NFKC")) ||
+    refusal.test(p.text.normalize("NFKC"))
   )
     return { state: "invalid" };
   if (db["deny:" + hashProposal(p)]) return { state: "dismissed" };
@@ -89,7 +147,11 @@ export function review(db, p, now = Date.now(), { quietMs = 1800000 } = {}) {
   );
   return {
     state:
-      verified.size >= 2 ? "confirmed" : eligible.length ? "candidate" : "waiting",
+      verified.size >= 2
+        ? "confirmed"
+        : eligible.length
+          ? "candidate"
+          : "waiting",
     sources: sources.size,
   };
 }

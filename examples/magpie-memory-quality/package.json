@@ -1,21 +1,32 @@
 {
   "name": "ov-quality",
   "private": true,
-  "version": "0.1.0-dev",
+  "version": "0.2.0-dev",
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "test": "node --test quality.test.mjs"
+    "test": "node --test quality.test.mjs phase2.test.mjs"
   },
   "magpie": {
-    "name": "OV Quality (offline preview)",
+    "name": "OV Quality (candidate preview)",
     "hooks": "./hooks.mjs",
     "options": {
       "enabled": false,
       "manual": false,
       "gateway": false,
       "agents": [],
-      "keyIds": []
+      "keyIds": [],
+      "autoCapture": false,
+      "autoRecall": false,
+      "nativeAgents": [],
+      "excludedModels": [
+        "group/ov-memory",
+        "group/ov-embedding"
+      ],
+      "recallModels": [],
+      "peerId": "",
+      "excludePhrases": [],
+      "gatewayTimeoutMs": 3000
     }
   },
   "dependencies": {
@@ -23,5 +34,14 @@
   },
   "devDependencies": {
     "@openviking/hermes-plugin": "3.0.2"
-  }
+  },
+  "files": [
+    "adapter.mjs",
+    "hooks.mjs",
+    "index.mjs",
+    "quality.mjs",
+    "recall.mjs",
+    "sign.mjs",
+    "state.mjs"
+  ]
 }
