@@ -41,18 +41,11 @@ English / [中文](docs/repository/README_CN.md) / [日本語](docs/repository/R
 
 ## Fork changes — Magpie memory quality
 
-This branch adds an [offline plugin prototype](examples/magpie-memory-quality/README.md). It uses OpenViking’s message parsers to flag refusals, interruptions and possible secrets before reviewing candidate memories. It checks user quotes and independent sources. All inputs are disabled by default. The prototype keeps pending evidence in memory and makes no production writes.
+[ov-quality 0.5.1-dev](examples/magpie-memory-quality/README.md) accepts candidates from Magpie Gateway or signed hooks. It screens for refusals, interrupted replies and possible secrets. Encrypted persistence and the [review bridge](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef) are opt-in. Approval does not publish. Only explicitly confirmed personal preferences are eligible for create-only publication with readback.
 
-### Roadmap
+**Verified in isolation:** review, process restart, publication, readback and [optional native recall](https://github.com/PAKingdom/OpenViking/commit/0debfe36cdd752935199cf9b5358aa940cd63480). Local model fixtures exercised Windows Codex CLI and Linux Claude Code Stop hooks. Hermes provider and DeepSeek Harness event handling were tested separately.
 
-1. **Complete** — Offline policy prototype and synthetic regression tests.
-2. Integrate the Magpie plugin with the gateway and MCP Hub.
-3. Persist candidates and support approval, dismissal and expiry.
-4. Adapt Codex CLI and app, Claude Code and Desktop, Hermes Desktop and CLI, and DeepSeek Harness (`dsh`). Verify each client mode separately.
-5. Add a Magpie review page and aggregate statistics.
-6. Verify end-to-end capture, revision handling and readback in isolation.
-7. Deploy after approval and verify rollback and duplicate prevention.
-8. **Update the repository READMEs** in English and Chinese. Document what shipped, supported clients, configuration changes, verification results, limitations, upgrades and rollback. Link the relevant commits and keep planned features separate.
+**Deployment limits:** Codex App and Claude Desktop Code need separate checks. Ordinary desktop chat is out of scope. Enable native recall only when all possible receiving models are trusted. Direct MCP writes, old hooks and replay can bypass review. Back up client settings, the encrypted store and matching credentials. Migrate one client at a time. Disable new intake before restoring previous settings and a matching store copy.
 
 ## What is OpenViking
 

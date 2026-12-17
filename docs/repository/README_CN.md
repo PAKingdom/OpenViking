@@ -41,18 +41,11 @@
 
 ## 本分支改动 · Magpie 记忆质量控制
 
-本分支新增[离线插件原型](../../examples/magpie-memory-quality/README.md)，复用 OpenViking 的消息解析逻辑，筛查部分拒答、中断和疑似敏感信息，并核对候选记忆的用户原文与独立来源。所有入口默认关闭，待审证据仅保存在进程内，原型不会写入正式记忆库。
+[ov-quality 0.5.1-dev](../../examples/magpie-memory-quality/README.md) 通过 Magpie 网关或签名 Hook 采集候选，筛除部分拒答、中断和敏感信息。可选加密持久化和[审核页面](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef)默认关闭。批准不等于发布；目前只支持人工确认后新建个人偏好并回读核对。
 
-### 八阶段计划
+**已验证**：隔离测试覆盖候选审核、重启恢复、发布回读及[可选原生召回](https://github.com/PAKingdom/OpenViking/commit/0debfe36cdd752935199cf9b5358aa940cd63480)。使用本地模拟模型验证了 Windows Codex CLI、Linux Claude Code 的 Stop 事件，并单独测试了 Hermes Provider 和 DeepSeek Harness 的事件处理。
 
-1. **已完成**：离线策略原型与虚构样本回归测试。
-2. 接入 Magpie 网关和 MCP Hub。
-3. 持久化候选记忆，支持审核、拒绝和过期清理。
-4. 适配 Codex CLI 与 App、Claude Code 与 Desktop、Hermes Desktop 与 CLI、DeepSeek Harness（`dsh`），分别核实各模式的支持范围。
-5. 在 Magpie 增加审核页面和汇总统计。
-6. 在隔离环境验证采集、编辑重发、重新生成和落盘回读。
-7. 经确认后部署，核对重复采集防护与回滚流程。
-8. **更新仓库中英文 README**，说明实际发布的改动、支持的客户端、配置变化、验证结果、已知限制、升级和回滚步骤，附对应提交链接，并单列尚未交付的功能。
+**接入限制**：Codex App、Claude Desktop Code 仍需逐端验证，普通桌面聊天不在此范围。只有所有可能接收记忆的模型均获授权时，才开启原生召回。直连 MCP、旧 Hook 和历史重放可绕过审核。升级前备份客户端配置、加密库与匹配凭据。逐端切换，回退时先停新入口，再恢复旧配置和库副本。
 
 ## OpenViking 是什么
 
