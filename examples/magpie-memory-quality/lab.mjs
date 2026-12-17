@@ -125,6 +125,7 @@ const options = {
   keyIds: ["labkey"],
   agents: ["node", "demo", ...Object.keys(nativeKeys)],
   nativeAgents: ["demo", ...Object.keys(nativeKeys)],
+  nativeRecallAgents: Object.keys(nativeKeys),
   gatewayTimeoutMs: 3000,
 };
 put("providers.json", {
@@ -142,7 +143,9 @@ put("providers.json", {
 });
 const denied = randomBytes(24).toString("hex");
 const caller = randomBytes(24).toString("hex");
+const hooksOnly = randomBytes(32).toString("hex");
 put("caller-keys.json", [
+  { name: "native", id: "nativeonly", secret: hooksOnly },
   { name: "codex", id: "labkey", secret: caller },
   { id: "otherkey", name: "other", secret: denied },
 ]);
@@ -151,6 +154,14 @@ console.log(
   cli("plugin", "options", "ov-quality", JSON.stringify(options)).slice(0, 180),
 );
 cli("library", "mcp", "router", "on");
+cli("gateway-key", "models", "nativeonly", "none");
+cli(
+  "gateway-key",
+  "mcp",
+  "nativeonly",
+  "ov-quality/capture_turn",
+  "ov-quality/recall_context",
+);
 const service = spawn("/magpie", ["web", "--gateway", "--no-open"], {
   stdio: ["ignore", "ignore", "pipe"],
 });
@@ -222,7 +233,7 @@ try {
       PATH: process.env.PATH,
       OVQ_SIGN_KEY: k,
       OVQ_SCOPE: "example",
-      OVQ_HUB_TOKEN: caller,
+      OVQ_HUB_TOKEN: hooksOnly,
       OVQ_TRANSCRIPT_ROOT: "/config",
     };
     if (id === "dsh") {
@@ -239,7 +250,7 @@ try {
       });
       Object.assign(process.env, {
         OVQ_SIGN_KEY: k,
-        OVQ_HUB_TOKEN: caller,
+        OVQ_HUB_TOKEN: hooksOnly,
         OVQ_SCOPE: "example",
       });
       try {
@@ -301,7 +312,7 @@ try {
         env: {
           OVQ_SIGN_KEY: k,
           OVQ_SCOPE: "example",
-          OVQ_HUB_TOKEN: caller,
+          OVQ_HUB_TOKEN: hooksOnly,
           OVQ_TRANSCRIPT_ROOT: "/config",
         },
         timeout: 7500,
@@ -318,6 +329,36 @@ try {
       });
     else run(payload);
     console.log("native capture", id);
+  }
+  const { nativeRecall } = await import("./dist/client.mjs");
+  for (const [id, k] of Object.entries(nativeKeys)) {
+    const env = {
+      OVQ_SIGN_KEY: k,
+      OVQ_HUB_TOKEN: hooksOnly,
+      OVQ_SCOPE: "example",
+      OVQ_RECALL: "1",
+    };
+    const query = (q) => nativeRecall(id, "private-test", q, env);
+    const found = await query("fictional example");
+    assert.ok(found.includes(marker), id);
+    assert.ok(!found.includes(prompt));
+    assert.equal(await query("＃不召回"), "");
+    assert.equal(await query("#临时会话"), "");
+    assert.equal(await query("fictional example"), "");
+    const p = {
+      session_id: "test-prompt",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "fictional example",
+      query: "fictional example",
+    };
+    if (id !== "dsh") {
+      // Keep the local embedding server responsive during the child query.
+      const child = spawn(process.execPath, ['dist/client.mjs', id, 'prompt'], {env,timeout:8000});
+      const done = new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve)});
+      child.stdin.end(JSON.stringify(p));let output='';for await(const b of child.stdout)output+=b;
+      assert.equal(await done,0);assert.ok(output.includes(marker),id);
+    }
+    console.log("native recall and opt-out", id, "PASS");
   }
   const seen = [];
   const server = http.createServer(async (req, res) => {

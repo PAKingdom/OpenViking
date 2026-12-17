@@ -1,3 +1,22 @@
+import { useStore } from "./store.mjs";
+import { sessionOptOut, exclude } from "./quality.mjs";
+import { lookupNative } from "./recall.mjs";
+function authenticate(args, env) {
+  let turn = null;
+  try {
+    const keys = JSON.parse(env.OV_QUALITY_HOOK_KEYS || "{}");
+    const id = JSON.parse(args.body)?.agent;
+    if (
+      typeof id === "string" &&
+      Object.hasOwn(keys, id) &&
+      Object.values(keys).filter((k) => k === keys[id]).length === 1
+    )
+      turn = verify(args, keys[id]);
+  } catch {
+    return null;
+  }
+  return turn;
+}
 import { submit } from "./store.mjs";
 import { record } from "./quality.mjs";
 import { verify } from "./sign.mjs";
@@ -20,23 +39,66 @@ export default async function plugin(input, options = {}, env = process.env) {
   if (options.enabled !== true) return { tool: {} };
   return {
     tool: {
+      ...(Array.isArray(options.nativeRecallAgents) &&
+      options.nativeRecallAgents.length
+        ? {
+            recall_context: tool(
+              "Signed native prompt only. Reads reviewed OpenViking context.",
+              { body: str, ts: { type: "integer" }, signature: str },
+              async (args) => {
+                const t = authenticate(args, env),
+                  empty = { context: "" };
+                if (
+                  !t ||
+                  t.purpose !== "recall-v1" ||
+                  !["hermes", "dsh", "codex", "claude-code"].includes(
+                    t.agent,
+                  ) ||
+                  !options.nativeRecallAgents.includes(t.agent) ||
+                  !Array.isArray(options.agents) ||
+                  !options.agents.includes(t.agent) ||
+                  !Array.isArray(options.nativeAgents) ||
+                  !options.nativeAgents.includes(t.agent) ||
+                  ![t.session, t.scope].every(
+                    (x) => typeof x === "string" && x.trim() && x.length <= 256,
+                  ) ||
+                  typeof t.user !== "string" ||
+                  !t.user.trim() ||
+                  t.user.length > 4096
+                )
+                  return empty;
+                const req = {
+                  agent: t.agent,
+                  scope:
+                    "hook:" +
+                    createHash("sha256").update(t.scope).digest("hex"),
+                  session: t.session,
+                  user: t.user,
+                };
+                const allowed = () =>
+                  useStore(
+                    options,
+                    env,
+                    (rows) => !sessionOptOut(rows, req),
+                  ) === true;
+                if (
+                  !allowed() ||
+                  exclude(t.user, options) ||
+                  t.user.normalize("NFKC").includes("#不召回")
+                )
+                  return empty;
+                const context = await lookupNative(t.user, options, env);
+                return context && allowed() ? { context } : empty;
+              },
+            ),
+          }
+        : {}),
       capture_turn: tool(
         "Signed hook input only. No production writes.",
         { body: str, ts: { type: "integer" }, signature: str },
         async (args) => {
-          let turn = null;
-          try {
-            const keys = JSON.parse(env.OV_QUALITY_HOOK_KEYS || "{}");
-            const id = JSON.parse(args.body)?.agent;
-            if (
-              typeof id === "string" &&
-              Object.hasOwn(keys, id) &&
-              Object.values(keys).filter((k) => k === keys[id]).length === 1
-            )
-              turn = verify(args, keys[id]);
-          } catch {
-            return report({ reason: "unauthorized" });
-          }
+          const turn = authenticate(args, env);
+          if (turn?.purpose !== undefined) return report({ reason: "invalid" });
           if (!turn) return report({ reason: "unauthorized" });
           if (
             !Array.isArray(options.agents) ||

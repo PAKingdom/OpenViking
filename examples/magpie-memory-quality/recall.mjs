@@ -84,3 +84,24 @@ export async function recall(body, ctx, req, env = process.env) {
     ctx.report?.("unavailable", 0);
   }
 }
+// Native hooks do not provide a reliable model id. Admission is by explicitly trusted client.
+export async function lookupNative(query, options, env) {
+  const cfg = recallConfig(env, { options });
+  if (!cfg) return "";
+  try {
+    const result = await request(cfg, "/api/v1/search/search", {
+      body: {
+        ...buildContextSearchBody(cfg),
+        query,
+        query_expansion: "off",
+        rewrite: "off",
+      },
+    });
+    const content = selectRecallContent(result);
+    return content && content.length <= 8000 && !exclude(content, options)
+      ? memoryBlock(content)
+      : "";
+  } catch {
+    return "";
+  }
+}

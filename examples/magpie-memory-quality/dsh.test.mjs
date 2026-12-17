@@ -12,6 +12,67 @@ const reply = (value, turn = 1) => ({
 });
 const end = (turn = 1, kind = "completed") => ({ turn, reason: { kind } });
 
+function preStep(recall, env = { OVQ_RECALL: "1" }, timeoutMs = 1000) {
+  const handlers = new Map();
+  setup({ on: (name, fn, options) => handlers.set(name, { fn, options }) },
+    async () => {}, recall, { env, timeoutMs, createUserMessage: message => ({ role: "user", ...message }) });
+  return handlers.get("agent/pre-step");
+}
+
+test("pre-step appends plugin recall after next and preserves decision metadata", async () => {
+  const calls = [];
+  const hook = preStep(async (...args) => { calls.push(args); return "context"; });
+  assert.deepEqual(hook?.options, { prepend: true });
+  const messages = [user("one"), user("noise", "plugin:x"), user("time", "time-context"),
+    user("tool", "tool"), reply("draft").message, user("two")];
+  const decision = { kind: "enter", messages, startsRequestSeries: true };
+  const result = await hook.fn({ agent: { session: { id: "s" } } }, async () => {
+    assert.deepEqual(calls, []);
+    return decision;
+  });
+  assert.deepEqual(calls, [["dsh", "s", "one\n\ntwo"]]);
+  assert.equal(messages.length, 6);
+  assert.deepEqual(result, { ...decision, messages: [...messages, {
+    role: "user", content: [text("context")],
+    source: { kind: "plugin:openviking-memory", plugin: "openviking-memory", form: "recall" },
+  }] });
+});
+
+test("pre-step skips opt-outs, children, aborted steps and non-user batches", async () => {
+  let calls = 0;
+  const recall = async () => { calls++; return "context"; };
+  for (const flag of [undefined, "true", "0", true])
+    assert.equal(preStep(recall, { OVQ_RECALL: flag }), undefined);
+  const { fn } = preStep(recall);
+  for (const [session, signal, kind = "enter", messages = [user("ask")]] of [
+    [{ id: "child", header: { origin: "subagent" } }], [{ id: " " }],
+    [{ id: "s" }, AbortSignal.abort()], [{ id: "s" }, undefined, "skip"],
+    [{ id: "s" }, undefined, "enter", [user("plugin", "plugin:x"), user(" ")]],
+  ]) {
+    const decision = { kind, messages };
+    assert.equal(await fn({ agent: { session }, signal }, async () => decision), decision);
+  }
+  assert.equal(calls, 0);
+});
+
+test("pre-step drops failed, empty, late and revoked recall", async () => {
+  const decision = { kind: "enter", messages: [user("ask")] };
+  const agent = { session: { id: "s" } };
+  for (const mode of ["failure", "empty", "timeout", "abort", "off"]) {
+    const controller = new AbortController();
+    const env = { OVQ_RECALL: "1" };
+    const { fn } = preStep(async () => {
+      if (mode === "failure") throw new Error("private");
+      if (mode === "empty") return "";
+      if (mode === "timeout") return new Promise(() => {});
+      if (mode === "abort") controller.abort();
+      if (mode === "off") env.OVQ_RECALL = "0";
+      return "context";
+    }, env, 10);
+    assert.equal(await fn({ agent, signal: controller.signal }, async () => decision), decision);
+  }
+});
+
 function fixture(send) {
   const handlers = new Map();
   const calls = [];

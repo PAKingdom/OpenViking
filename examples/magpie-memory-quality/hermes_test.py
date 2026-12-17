@@ -29,6 +29,52 @@ class FlowTests(unittest.TestCase):
     def flow(self):
         return hermes_flow.Flow(self.provider, env=self.env)
 
+    @patch("hermes_flow.time.monotonic", return_value=100)
+    def test_prompt_opt_in_uses_only_profile_and_query(self, clock):
+        self.env["OVQ_RECALL"] = "1"
+        self.spawn.return_value = subprocess.CompletedProcess([], 0, stdout="上下文".encode())
+        flow = self.flow()
+        self.assertEqual(flow.run("prompt", dict(self.turn, query="问题"), deadline=101), "上下文")
+        args, kw = self.spawn.call_args
+        self.assertEqual(args[0], ["node", str(hermes_flow.CLIENT), "hermes", "prompt"])
+        self.assertEqual(json.loads(kw["input"]), dict(session_id="s", query="问题"))
+        self.assertEqual(kw["env"], dict(self.env, PATH="fixture-path"))
+        self.assertEqual(kw["timeout"], 1)
+        self.assertEqual(kw["stdout"], subprocess.PIPE)
+        self.assertEqual(kw["stderr"], subprocess.DEVNULL)
+        self.assertEqual(flow.run("turnEnd", self.turn), "")
+        self.assertNotIn("OVQ_RECALL", self.spawn.call_args.kwargs["env"])
+
+    def test_prompt_requires_explicit_profile_opt_in_and_primary_input(self):
+        os.environ["OVQ_RECALL"] = "1"
+        prompt = dict(self.turn, query="ask")
+        for flag in (None, "true", True, "0"):
+            hermes_flow.Flow(self.provider, env={**self.env, "OVQ_RECALL": flag}).run("prompt", prompt)
+        self.env["OVQ_RECALL"] = "1"
+        for key in hermes_flow.REQUIRED:
+            hermes_flow.Flow(self.provider, env={**self.env, key: ""}).run("prompt", prompt)
+        flow = self.flow()
+        for changes in (dict(query=" "), dict(query=42), dict(session_id=""),
+                        dict(agent_context="subagent"), dict(agent_context=None)):
+            flow.run("prompt", dict(prompt, **changes))
+        flow.run("prompt", prompt, deadline=0)
+        self.provider._shutting_down = True
+        flow.run("prompt", prompt)
+        self.spawn.assert_not_called()
+
+    @patch("hermes_flow.time.monotonic", side_effect=[100, 102])
+    def test_prompt_discards_late_or_failed_output(self, clock):
+        self.env["OVQ_RECALL"] = "1"
+        flow = self.flow()
+        prompt = dict(self.turn, query="ask")
+        self.spawn.side_effect = [OSError(), subprocess.TimeoutExpired("node", 1),
+                                  subprocess.CompletedProcess([], 1, stdout=b"private"),
+                                  subprocess.CompletedProcess([], 0, stdout=bytes([255])),
+                                  subprocess.CompletedProcess([], 0, stdout=b"late")]
+        for _ in range(4):
+            self.assertEqual(flow.run("prompt", prompt), "")
+        self.assertEqual(flow.run("prompt", prompt, deadline=101), "")
+
     def test_completed_turn_only_on_stdin(self):
         self.env["OTHER"] = "private"
         self.assertEqual(self.flow().run("turnEnd", self.turn), "")

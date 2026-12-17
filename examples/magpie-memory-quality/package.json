@@ -1,11 +1,11 @@
 {
   "name": "ov-quality",
   "private": true,
-  "version": "0.5.0-dev",
+  "version": "0.5.1-dev",
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs admin.test.mjs page.test.cjs",
+    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs admin.test.mjs phase65.test.mjs page.test.cjs",
     "build": "esbuild client.mjs dsh.mjs --bundle --platform=node --format=esm --outdir=dist --out-extension:.js=.mjs && node build-flow.mjs"
   },
   "magpie": {
@@ -22,6 +22,7 @@
       "autoCapture": false,
       "autoRecall": false,
       "nativeAgents": [],
+      "nativeRecallAgents": [],
       "excludedModels": [
         "group/ov-memory",
         "group/ov-embedding"

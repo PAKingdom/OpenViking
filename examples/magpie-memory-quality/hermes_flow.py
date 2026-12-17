@@ -1,4 +1,4 @@
-"""Opt-in, capture-only replacement for the Hermes OpenViking Flow.
+"""Capture-first replacement for the Hermes OpenViking Flow.
 
 In an isolated harness, import this module from the trusted directory next
 to client.mjs. Before provider.initialize(), replace (do not chain) the flow:
@@ -11,12 +11,13 @@ profile-specific mapping containing OVQ_SIGN_KEY, OVQ_HUB_TOKEN and OVQ_SCOPE;
 never use another profile's process credentials. Recreate on profile change.
 Use a trusted Node installation and search path. No auto-install or fallback.
 
-Only sync_turn's current turn goes to the client as one JSON document, including
+With OVQ_RECALL=1, prompt sends only session_id and query to the client.
+For capture, only sync_turn's current turn goes to the client as one JSON document, including
 any intermediate tool messages. Completion is inferred from primary turnEnd
 and a final text reply; the host must suppress unmarked partial turns. No
-recall, retries or delivery acknowledgement. This does not intercept MCP,
+retries or delivery acknowledgement. This does not intercept MCP,
 on_memory_write or legacy pending session recovery: disable those separately
-or use a capture-only harness without those paths. Do not double-capture at
+or use an isolated harness without those paths. Do not double-capture at
 the gateway. This module does not install or register itself.
 """
 import json
@@ -61,16 +62,26 @@ class Flow:
     def __init__(self, provider, *, env):
         self.provider = provider
         self._settings = {key: env.get(key) for key in REQUIRED}
+        self._recall = env.get("OVQ_RECALL") == "1"
 
     def run(self, event, payload, *, deadline=None):
-        if event != "turnEnd" or self.provider._shutting_down or not self.provider._writes_enabled:
+        if self.provider._shutting_down or not all(map(_text, self._settings.values())):
             return ""
         if not isinstance(payload, dict) or payload.get("agent_context") != "primary":
             return ""
-        if not all(map(_text, self._settings.values())) or not _completed(payload):
+        prompt = event == "prompt"
+        if prompt:
+            if not self._recall or not _text(payload.get("session_id")) or not _text(payload.get("query")):
+                return ""
+            payload = {key: payload[key] for key in ("session_id", "query")}
+        elif event != "turnEnd" or not self.provider._writes_enabled or not _completed(payload):
             return ""
+        command = ["node", str(CLIENT), "hermes"]
         child = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "WINDIR") if k in os.environ}
         child.update(self._settings)
+        if prompt:
+            command.append("prompt")
+            child["OVQ_RECALL"] = "1"
         try:
             body = json.dumps(payload, allow_nan=False).encode()
             timeout = DEADLINE_SECONDS
@@ -79,11 +90,13 @@ class Flow:
                 if not remaining > 0:
                     return ""
                 timeout = min(timeout, remaining)
-            subprocess.run(
-                ["node", str(CLIENT), "hermes"], input=body,
-                env=child, timeout=timeout, stdout=subprocess.DEVNULL,
+            result = subprocess.run(
+                command, input=body, env=child, timeout=timeout,
+                stdout=subprocess.PIPE if prompt else subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, check=False, start_new_session=True,
             )
+            if prompt and result.returncode == 0 and (deadline is None or time.monotonic() < deadline):
+                return result.stdout.decode("utf-8").strip()
         except (OSError, subprocess.TimeoutExpired, TypeError, ValueError, RecursionError):
             # Never surface client diagnostics or serialized turn content.
             pass

@@ -1,4 +1,4 @@
-import { deliver } from "./client.mjs";
+import { deliver, nativeRecall } from "./client.mjs";
 
 export function apply(ctx) {
   setup(ctx);
@@ -22,7 +22,52 @@ function answer(data, turn) {
   return text(message);
 }
 
-export function setup(ctx, send = deliver) {
+// Resolve the host peer at runtime so capture-only bundles need no DSH install.
+const dshPeer = "@deepseek-ai/dsh-llm";
+
+export function setup(ctx, send = deliver, recall = nativeRecall, {
+  env = process.env, createUserMessage, timeoutMs = 5000,
+} = {}) {
+  if (env.OVQ_RECALL === "1") ctx.on("agent/pre-step", async ({ agent, signal }, next) => {
+    const decision = await next();
+    const session = agent?.session;
+    const id = session?.id;
+    const deadline = performance.now() + timeoutMs;
+    const allowed = () => performance.now() < deadline && env.OVQ_RECALL === "1" && !signal?.aborted &&
+      typeof id === "string" && id.trim() && agent.session === session &&
+      session.id === id && session.header?.origin !== "subagent";
+    if (!allowed() || decision?.kind !== "enter" || !Array.isArray(decision.messages)) return decision;
+    const query = decision.messages
+      .filter(m => m?.role === "user" && m.source?.kind === "user")
+      .map(text).filter(Boolean).join("\n\n");
+    if (!query) return decision;
+
+    async function lookup() {
+      const makeMessage = createUserMessage ?? (await import(dshPeer)).createUserMessage;
+      if (!allowed()) return;
+      const context = await recall("dsh", id, query);
+      if (!allowed() || typeof context !== "string" || !context.trim()) return;
+      return makeMessage({
+        content: [{ type: "text", text: context }],
+        source: { kind: "plugin:openviking-memory", plugin: "openviking-memory", form: "recall" },
+      });
+    }
+
+    const { promise, resolve } = Promise.withResolvers();
+    const stop = () => resolve(undefined);
+    const timer = setTimeout(stop, timeoutMs);
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+      const message = await Promise.race([lookup(), promise]);
+      return message && allowed() ? { ...decision, messages: [...decision.messages, message] } : decision;
+    } catch {
+      return decision;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+    }
+  }, { prepend: true });
+
   const turns = new WeakMap();
   const pending = new WeakMap();
   ctx.on("session/event", (session, { type, data, seq }) => {
