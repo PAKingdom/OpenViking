@@ -39,6 +39,21 @@ English / [中文](docs/repository/README_CN.md) / [日本語](docs/repository/R
 
 ***
 
+## Fork changes — Magpie memory quality
+
+This branch adds an [offline plugin prototype](examples/magpie-memory-quality/README.md). It uses OpenViking’s message parsers to flag refusals, interruptions and possible secrets before reviewing candidate memories. It checks user quotes and independent sources. All inputs are disabled by default. The prototype keeps pending evidence in memory and makes no production writes.
+
+### Roadmap
+
+1. **Complete** — Offline policy prototype and synthetic regression tests.
+2. Integrate the Magpie plugin with the gateway and MCP Hub.
+3. Persist candidates and support approval, dismissal and expiry.
+4. Adapt Codex CLI and app, Claude Code and Desktop, Hermes Desktop and CLI, and DeepSeek Harness (`dsh`). Verify each client mode separately.
+5. Add a Magpie review page and aggregate statistics.
+6. Verify end-to-end capture, revision handling and readback in isolation.
+7. Deploy after approval and verify rollback and duplicate prevention.
+8. **Update the repository READMEs** in English and Chinese. Document what shipped, supported clients, configuration changes, verification results, limitations, upgrades and rollback. Link the relevant commits and keep planned features separate.
+
 ## What is OpenViking
 
 OpenViking is an open-source context database for AI agents — one filesystem for everything an agent knows: knowledge, memory, and skills.
