@@ -2,14 +2,16 @@ import { transact } from "./store.mjs";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
 import { randomUUID, createHash } from "node:crypto";
-import { admissible } from "./quality.mjs";
+import { admissible, validEvidence } from "./quality.mjs";
+const visible = (rows, r) =>
+  r.ticket && !r.reserved && r.state !== "evidence" && validEvidence(rows, r);
 import { request } from "@openviking/magpie-plugin/http.mjs";
 
 // Operator-only entry point. No approval or content listing via MCP.
 export function list(rows) {
   const all = Object.values(rows);
   return all
-    .filter((r) => r.ticket && !r.reserved)
+    .filter((r) => visible(rows, r))
     .map((r) => {
       const sources = new Set(
         all
@@ -17,7 +19,9 @@ export function list(rows) {
             (x) =>
               x.proposal === r.proposal &&
               !x.manual &&
-              ["pending", "approved", "sending", "published"].includes(x.state) &&
+              ["pending", "approved", "sending", "published"].includes(
+                x.state,
+              ) &&
               Date.now() - x.at >= 1800000,
           )
           .map((x) => x.source),
@@ -26,6 +30,7 @@ export function list(rows) {
         ticket: r.ticket,
         state: r.state,
         user: r.user,
+        ...(r.state === "pending" && r.draft ? { draft: r.draft } : {}),
         text: r.text,
         agent: r.agent,
         revision: r.revision,
@@ -40,7 +45,7 @@ function lookup(rows, ticket) {
   const r =
     typeof ticket === "string" &&
     ticket &&
-    Object.values(rows).find((x) => x.ticket === ticket && !x.reserved);
+    Object.values(rows).find((x) => x.ticket === ticket && visible(rows, x));
   if (!r) throw Error("stale ticket");
   return r;
 }
@@ -57,6 +62,7 @@ export function decide(env, action, ticket, text) {
       for (const x of Object.values(rows))
         if (x.proposal === r.proposal && x.ticket) {
           delete x.user;
+          delete x.draft;
           delete x.text;
           delete x.ticket;
           x.state = "rejected";
@@ -76,6 +82,7 @@ export function decide(env, action, ticket, text) {
       throw Error("invalid approval");
     r.text = text.trim();
     delete r.user;
+    delete r.draft;
     r.ticket = randomUUID();
     r.state = "approved";
     return { state: r.state, ticket: r.ticket };

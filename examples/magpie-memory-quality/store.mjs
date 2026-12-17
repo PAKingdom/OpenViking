@@ -1,3 +1,17 @@
+import { validEvidence } from "./quality.mjs";
+function discardStale(rows) {
+  for (const [id, row] of Object.entries(rows)) {
+    // Identical retries only suspend the ticket; edits replace its evidence.
+    if (!row.dependencies || validEvidence(rows, row, { allowReserved: true }))
+      continue;
+    for (const link of row.dependencies) {
+      const source = rows[link.id];
+      if (source?.state === "evidence" && source.ticket === link.ticket)
+        delete source.organized;
+    }
+    delete rows[id];
+  }
+}
 import { createRequire } from "node:module";
 import {
   createHash,
@@ -93,7 +107,9 @@ export function transact(env, fn) {
       )
         delete data.rows[id];
     }
+    discardStale(data.rows);
     const result = fn(data.rows, data);
+    discardStale(data.rows);
     const decision = result?.reason;
     if (["refusal", "secret", "duplicate"].includes(decision)) {
       data.stats ??= {};

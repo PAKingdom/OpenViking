@@ -133,13 +133,14 @@
       filters.append(b);
     }
     root.append(filters);
+    if(counts.evidence) root.append(el('p','hint',`等待整理的原始记录：${counts.evidence} 条，不需要逐条审批。`));
     root.append(el('p','hint',data.publishEnabled === true ? '允许手动发布 · 批准不会自动写入 OpenViking。' : '发布未启用 · 可以审核，不能发布或核对。'));
     if (items.length) {
       const list = el('div','list');
       const detail = el('article','detail');
       const rows = items.map((r, index) => {
         const row = button('', () => select(index), 'entry');
-        const summary = r.state === 'published' ? r.uri : r.state === 'sending' ? '等待核对发布结果' : r.user || r.text;
+        const summary = r.state === 'published' ? r.uri : r.state === 'sending' ? '等待核对发布结果' : r.draft || r.user || r.text;
         row.append(el('span','row', el('strong','',r.agent || '其他来源'), el('span',`badge ${r.state}`,states[r.state])),
           el('span','excerpt',summary || '无摘要'), el('small','',date(r.at)));
         return row;
@@ -197,9 +198,11 @@
     } else if (r.state === 'pending' || r.state === 'approved') {
       panel.append(el('small','meta',`修订 ${r.revision ?? '—'}  ·  有效来源 ${r.sources ?? '—'}  ·  ${r.source || '来源未知'}`));
       if (r.state === 'pending') {
-        if (r.user) panel.append(el('h3','','用户原文'),el('p','copy',r.user));
+        if (r.draft) panel.append(el('h3','','AI 整理建议 · 请核对'),el('p','copy',r.draft));
+        if (r.user) panel.append(el('h3','',r.draft?'用户原文摘录':'用户原文'),el('p','copy',r.user));
         if (r.text) panel.append(el('h3','','候选内容'),el('p','copy',r.text));
         const field = el('textarea');
+        if (r.draft) field.value=r.draft;
         field.placeholder = '仅填写有依据、值得长期保留的事实或偏好';
         const counter = el('small');
         const valid = () => r.ticket && field.value.trim() && field.value.length <= 400;

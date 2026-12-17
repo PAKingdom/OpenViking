@@ -2,6 +2,7 @@
 import { transact } from "./store.mjs";
 import { list, decide, publish } from "./review.mjs";
 import { readFileSync } from "node:fs";
+import { validEvidence } from "./quality.mjs";
 function snapshot(env, { filter = "all", page = 0 }) {
   if (
     !["all", "pending", "approved", "sending", "published"].includes(filter) ||
@@ -11,6 +12,7 @@ function snapshot(env, { filter = "all", page = 0 }) {
     throw Error();
   return transact(env, (rows, data) => {
     const counts = {
+      evidence: 0,
       pending: 0,
       approved: 0,
       sending: 0,
@@ -23,7 +25,8 @@ function snapshot(env, { filter = "all", page = 0 }) {
     const active = list(rows);
     const completed = [];
     for (const row of Object.values(rows)) {
-      if (row.reserved) continue;
+      if (row.reserved || !validEvidence(rows, row)) continue;
+      if (row.state === "evidence" && !row.organized) counts.evidence++;
       if (row.state === "published") {
         const { agent, at, uri, revision, source, state } = row;
         completed.push({ agent, at, uri, revision, source, state });

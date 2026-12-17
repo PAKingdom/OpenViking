@@ -91,15 +91,18 @@ export function record(db, t, now = Date.now(), options = {}) {
   if (t.provisional && t.reserve) {
     if (prior?.revision === revision) return { reason: "stale" };
     // Suspend identical evidence until the reply also matches. Drop edits immediately.
-    const row = prior?.inputHash === inputHash
-      ? prior
-      : { source, inputHash, provisional: true, at: now };
+    const row =
+      prior?.inputHash === inputHash
+        ? prior
+        : { source, inputHash, provisional: true, at: now };
     db[id] = { ...row, revision, reserved: true };
     return { reason: "reserved" };
   }
   const completing = prior?.reserved && prior.revision === revision;
-  if ((t.requiresReservation && !completing) ||
-      (completing && prior.inputHash !== inputHash))
+  if (
+    (t.requiresReservation && !completing) ||
+    (completing && prior.inputHash !== inputHash)
+  )
     return { reason: "stale" };
   if (
     prior &&
@@ -142,10 +145,28 @@ export function record(db, t, now = Date.now(), options = {}) {
     row.proposal = proposal;
     row.user = user;
     row.ticket = randomUUID();
-    row.state = "pending";
+    row.state = options.reviewMode === "organized" ? "evidence" : "pending";
     row.agent = agent;
   }
   return { reason };
+}
+export function validEvidence(rows, r, { allowReserved = false } = {}) {
+  if (["published", "sending", "rejected"].includes(r.state)) return true;
+  if (!r.dependencies) return !r.draft;
+  return (
+    Array.isArray(r.dependencies) &&
+    r.dependencies.length > 0 &&
+    r.dependencies.every(({ id, ticket }) => {
+      const x = rows[id];
+      return (
+        x?.state === "evidence" &&
+        (allowReserved || !x.reserved) &&
+        ticket &&
+        x.ticket === ticket &&
+        r.scopeHash === x.scopeHash
+      );
+    })
+  );
 }
 export function dismiss(db, p) {
   const key = "deny:" + hashProposal(p);
