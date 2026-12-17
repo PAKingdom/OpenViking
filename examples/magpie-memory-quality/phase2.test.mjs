@@ -199,8 +199,13 @@ test("fullwidth temporary marker clears evidence and blocks later turns", async 
   const { record } = await import("./quality.mjs");
   const store = {};
   const t = {
-    scope: "demo", agent: "demo", session: "wide", slot: "one",
-    revision: 1, user: "fixture evidence", answer: "ok",
+    scope: "demo",
+    agent: "demo",
+    session: "wide",
+    slot: "one",
+    revision: 1,
+    user: "fixture evidence",
+    answer: "ok",
   };
   assert.equal(record(store, t).reason, "pending");
   record(store, { ...t, slot: "two", user: "＃临时会话" });
@@ -225,18 +230,33 @@ test("opt-out overflow blocks all sessions only in the affected store", async ()
 test("review rejects fullwidth secrets and refusals with valid evidence", async () => {
   const { record, review } = await import("./quality.mjs");
   const store = {};
-  const scope = "demo", quote = "demo task";
-  record(store, {
-    scope, agent: "demo", session: "test", slot: "0", revision: 1,
-    user: quote, answer: "demo completed",
-  }, 0);
+  const scope = "demo",
+    quote = "demo task";
+  record(
+    store,
+    {
+      scope,
+      agent: "demo",
+      session: "test",
+      slot: "0",
+      revision: 1,
+      user: quote,
+      answer: "demo completed",
+    },
+    0,
+  );
   const state = (text) => review(store, { scope, quote, text }).state;
   assert.equal(state(quote), "candidate");
-  assert.deepEqual(["ＴＯＫＥＮ＝ＤＥＭＯ", "Ｉ ｃａｎｎｏｔ ｈｅｌｐ"].map(state), ["invalid", "invalid"]);
+  assert.deepEqual(
+    ["ＴＯＫＥＮ＝ＤＥＭＯ", "Ｉ ｃａｎｎｏｔ ｈｅｌｐ"].map(state),
+    ["invalid", "invalid"],
+  );
 });
 test("dismissals share the entry limit and remain idempotent at capacity", async () => {
   const { dismiss, review } = await import("./quality.mjs");
-  const store = Object.fromEntries(Array.from({ length: 1023 }, (_, i) => [i, {}]));
+  const store = Object.fromEntries(
+    Array.from({ length: 1023 }, (_, i) => [i, {}]),
+  );
   const p = { scope: "demo", text: "fixture", quote: "fixture" };
   dismiss(store, p);
   assert.equal(dismiss(store, { ...p, text: "other" }).reason, "capacity");

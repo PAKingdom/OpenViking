@@ -51,9 +51,9 @@ export function canRecall(user, body, ctx) {
   );
 }
 // Called only after prepare() checked the authenticated gateway key and agent.
-export async function recall(body, ctx, req) {
+export async function recall(body, ctx, req, env = process.env) {
   if (!canRecall(req.user, body, ctx)) return;
-  const cfg = recallConfig(process.env, ctx);
+  const cfg = recallConfig(env, ctx);
   if (!cfg) {
     ctx.report?.("unbound", 0);
     return;

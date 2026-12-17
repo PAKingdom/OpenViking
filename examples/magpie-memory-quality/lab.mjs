@@ -104,7 +104,11 @@ console.log(
   Object.keys(result),
   JSON.stringify(result).includes(marker),
 );
+process.env.OV_QUALITY_STORE_KEY = randomBytes(32).toString("hex");
+process.env.OV_QUALITY_DIR = "/config/isolated-pool";
+process.env.OV_QUALITY_OWNER = "lab";
 const options = {
+  persist: true,
   enabled: true,
   autoRecall: true,
   autoCapture: true,
@@ -272,6 +276,70 @@ try {
   assert.deepEqual(seen, [true, true, false, false, false, false, false]);
   assert.equal(stats.secret, 1);
   assert.equal(stats["opt-out"], 2);
+  const runReview = (args, input = "") =>
+    JSON.parse(
+      execFileSync(process.execPath, ["review.mjs", ...args], {
+        encoding: "utf8",
+        input,
+        env: { ...process.env, OV_QUALITY_PUBLISH: "create-only" },
+      }),
+    );
+  const items = runReview(["list"]);
+  console.log("operator candidates", items.length);
+  assert.equal(items.length, 4);
+  const manual = items.find((x) => x.user === "Test manual only");
+  assert.equal(runReview(["reject", manual.ticket]).state, "dismissed");
+  assert.equal(
+    (await call("remember", { text: manual.user })).reason,
+    "dismissed",
+  );
+  const item = items.find((x) => x.user === turn.user);
+  const note = "Fictional approval for the cedar sandbox.";
+  const approval = runReview(["approve", item.ticket], note);
+  assert.equal(approval.state, "approved");
+  assert.equal(
+    runReview(["list"]).find((x) => x.ticket === approval.ticket).text,
+    note,
+  );
+  const { publish } = await import("./review.mjs");
+  const sent = await publish(
+    { ...process.env, OV_QUALITY_PUBLISH: "create-only" },
+    approval.ticket,
+  );
+  assert.equal(sent.state, "published");
+  assert.equal(runReview(["list"]).length, 2);
+  await assert.rejects(
+    publish(
+      { ...process.env, OV_QUALITY_PUBLISH: "create-only" },
+      approval.ticket,
+    ),
+  );
+  const { claim } = await import("./review.mjs");
+  const lost = runReview(
+    ["approve", items.find((x) => x.user === "fictional example").ticket],
+    "synthetic lost receipt",
+  );
+  const lostPath = claim(process.env, lost.ticket);
+  await post(
+    "content/write",
+    {
+      uri: lostPath.uri,
+      content: lostPath.content,
+      mode: "create",
+      wait: true,
+    },
+    account.user_key,
+  );
+  const recovered = await publish(
+    { ...process.env, OV_QUALITY_PUBLISH: "create-only" },
+    lost.ticket,
+    true,
+  );
+  assert.equal(recovered.state, "published");
+  assert.equal(recovered.uri, lostPath.uri);
+  console.log(
+    "operator reject, approve, create-only, readback, replay, lost receipt reconciliation passed",
+  );
 } finally {
   service.kill();
 }

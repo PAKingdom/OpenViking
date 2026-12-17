@@ -1,6 +1,7 @@
+import { submit } from "./store.mjs";
 import { record } from "./quality.mjs";
 import { verify } from "./sign.mjs";
-import { db, counts, report } from "./state.mjs";
+import { counts, report } from "./state.mjs";
 import { createHash } from "node:crypto";
 const str = { type: "string", minLength: 1, maxLength: 65000 };
 function tool(description, properties, execute) {
@@ -55,7 +56,7 @@ export default async function plugin(input, options = {}, env = process.env) {
             typeof turn.slot !== "string"
           )
             return report({ reason: "invalid" });
-          return report(
+          return submit(options, env, (db) =>
             record(
               db,
               {
@@ -77,7 +78,7 @@ export default async function plugin(input, options = {}, env = process.env) {
           if (typeof text !== "string" || !text.trim() || text.length > 24000)
             return report({ reason: "invalid" });
           if (options.manual !== true) return report({ reason: "disabled" });
-          return report(
+          return submit(options, env, (db) =>
             record(
               db,
               {

@@ -1,0 +1,5 @@
+.tmp-ovq-*/
+*.sqlite*
+.env*
+*.tgz
+approved-text.txt

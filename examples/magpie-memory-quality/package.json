@@ -1,11 +1,11 @@
 {
   "name": "ov-quality",
   "private": true,
-  "version": "0.2.0-dev",
+  "version": "0.3.0-dev",
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "test": "node --test quality.test.mjs phase2.test.mjs"
+    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs"
   },
   "magpie": {
     "name": "OV Quality (candidate preview)",
@@ -26,7 +26,8 @@
       "recallModels": [],
       "peerId": "",
       "excludePhrases": [],
-      "gatewayTimeoutMs": 3000
+      "gatewayTimeoutMs": 3000,
+      "persist": false
     }
   },
   "dependencies": {
@@ -42,6 +43,8 @@
     "quality.mjs",
     "recall.mjs",
     "sign.mjs",
-    "state.mjs"
+    "state.mjs",
+    "store.mjs",
+    "review.mjs"
   ]
 }

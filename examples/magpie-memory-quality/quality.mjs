@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 const digest = (...xs) =>
   createHash("sha256").update(JSON.stringify(xs)).digest("hex");
 const refusal =
@@ -8,6 +8,16 @@ const secret =
 const valid = (x) =>
   typeof x === "string" && x.trim().length > 0 && x.length <= 256;
 const hashProposal = (p) => digest(p.scope, p.text.normalize("NFKC").trim());
+export function admissible(text, options = {}) {
+  return (
+    typeof text === "string" &&
+    !!text.trim() &&
+    text.length <= 400 &&
+    !exclude(text, options) &&
+    !refusal.test(text.normalize("NFKC"))
+  );
+}
+
 export function exclude(value, options = {}) {
   const rules = options.excludePhrases ?? [];
   const normalized = value.normalize("NFKC").toLowerCase();
@@ -29,6 +39,10 @@ export function exclude(value, options = {}) {
 const MAX_ENTRIES = 1024;
 const MAX_OPT_OUTS = 1024;
 const optOuts = new WeakMap();
+const denied = new WeakMap();
+export function loadDenied(db, entries) {
+  denied.set(db, new Set(entries));
+}
 export function sessionOptOut(db, { scope, agent, session, user }) {
   const source = digest(scope, agent, session);
   let state = optOuts.get(db);
@@ -40,7 +54,7 @@ export function sessionOptOut(db, { scope, agent, session, user }) {
   )
     return state?.blocked ?? false;
   for (const [id, row] of Object.entries(db))
-    if (row.source === source) delete db[id];
+    if (row.source === source && row.state !== "sending") delete db[id];
   if (!state) {
     state = { sources: new Set(), blocked: false };
     optOuts.set(db, state);
@@ -62,6 +76,7 @@ export function record(db, t, now = Date.now(), options = {}) {
   const source = digest(scope, agent, session),
     id = digest(source, slot),
     prior = db[id];
+  if (prior?.state === "sending") return { reason: "sending" };
   const fingerprint = digest(
     user,
     answer,
@@ -72,17 +87,33 @@ export function record(db, t, now = Date.now(), options = {}) {
   if (!prior && Object.keys(db).length >= MAX_ENTRIES)
     return { reason: "capacity" };
   if (prior?.revision > revision) return { reason: "stale" };
+  const inputHash = t.provisional ? digest(user) : undefined;
+  if (t.provisional && t.reserve) {
+    if (prior?.revision === revision) return { reason: "stale" };
+    // Suspend identical evidence until the reply also matches. Drop edits immediately.
+    const row = prior?.inputHash === inputHash
+      ? prior
+      : { source, inputHash, provisional: true, at: now };
+    db[id] = { ...row, revision, reserved: true };
+    return { reason: "reserved" };
+  }
+  const completing = prior?.reserved && prior.revision === revision;
+  if ((t.requiresReservation && !completing) ||
+      (completing && prior.inputHash !== inputHash))
+    return { reason: "stale" };
   if (
     prior &&
     prior.fingerprint === fingerprint &&
     (prior.revision === revision || (t.provisional && prior.provisional))
   ) {
     prior.revision = revision;
-    return { reason: "duplicate" };
+    delete prior.reserved;
+    return { reason: prior.state === "rejected" ? "dismissed" : "duplicate" };
   }
   const row = (db[id] = {
     revision,
     fingerprint,
+    inputHash,
     source,
     scopeHash: digest(scope),
     manual: agent === "manual" || !!t.provisional,
@@ -90,7 +121,7 @@ export function record(db, t, now = Date.now(), options = {}) {
     at: now,
   });
   const reason =
-    prior?.revision === revision
+    prior?.revision === revision && !completing
       ? "conflict"
       : t.interrupted
         ? "interrupted"
@@ -104,7 +135,16 @@ export function record(db, t, now = Date.now(), options = {}) {
               exclude(answer, options) ||
               (refusal.test(answer.normalize("NFKC")) ? "refusal" : "pending");
   // No assistant text is retained; only pending user evidence lives in this in-memory prototype.
-  if (reason === "pending") row.user = user;
+  if (reason === "pending") {
+    const proposal = hashProposal({ scope: t.scope, text: user });
+    if (db["deny:" + proposal] || denied.get(db)?.has(proposal))
+      return { reason: "dismissed" };
+    row.proposal = proposal;
+    row.user = user;
+    row.ticket = randomUUID();
+    row.state = "pending";
+    row.agent = agent;
+  }
   return { reason };
 }
 export function dismiss(db, p) {
@@ -154,4 +194,11 @@ export function review(db, p, now = Date.now(), { quietMs = 1800000 } = {}) {
           : "waiting",
     sources: sources.size,
   };
+}
+export function savePrivacy(db) {
+  const p = optOuts.get(db);
+  return p ? { blocked: p.blocked, sources: [...p.sources] } : null;
+}
+export function loadPrivacy(db, p) {
+  if (p) optOuts.set(db, { blocked: p.blocked, sources: new Set(p.sources) });
 }

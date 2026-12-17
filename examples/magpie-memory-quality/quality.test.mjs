@@ -174,14 +174,19 @@ test("Magpie plugin accepts authenticated adapter envelopes once, never exposes 
     "unauthorized",
   );
   assert.equal((await call(sign(sample, key, 1))).reason, "unauthorized");
-  const { createHash } = await import('node:crypto');
-  const { db } = await import('./state.mjs');
-  const scope = 'hook:' + createHash('sha256').update(sample.scope).digest('hex');
+  const { createHash } = await import("node:crypto");
+  const { db } = await import("./state.mjs");
+  const scope =
+    "hook:" + createHash("sha256").update(sample.scope).digest("hex");
   const proposal = { scope, quote: sample.user, text: sample.user };
   assert.deepEqual(policy.review(db, proposal, Date.now(), { quietMs: 0 }), {
-    state: 'candidate', sources: 1,
+    state: "candidate",
+    sources: 1,
   });
-  assert.equal(policy.review(db, { ...proposal, scope: sample.scope }).state, 'no-evidence');
+  assert.equal(
+    policy.review(db, { ...proposal, scope: sample.scope }).state,
+    "no-evidence",
+  );
   const stats = await tool.memory_status.execute({}, {});
   assert.equal(stats.pending, 1);
   assert.ok(!JSON.stringify(stats).includes(sample.user));
