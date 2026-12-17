@@ -40,11 +40,18 @@ def main():
             docker('cp', '-', name + ':/tmp/', stdin=stream.stdout)
             if stream.wait() != 0:
                 raise RuntimeError('cannot copy Bun executable')
+        # Magpie ships a uv launcher, not an offline Python interpreter.
+        docker('exec', name, 'mkdir', '-p', '/tmp/labpy/bin', '/tmp/labpy/lib')
+        for part in ('bin/python3.13', 'lib/libpython3.13.so.1.0', 'lib/python3.13'):
+            with Popen(['docker', 'cp', ov + ':/usr/local/' + part, '-'], stdout=PIPE) as stream:
+                docker('cp', '-', name + ':/tmp/labpy/' + part.split('/')[0] + '/', stdin=stream.stdout)
+                if stream.wait():
+                    raise RuntimeError('offline Python copy failed')
         docker('exec', name, 'touch', '/tmp/ovq-disposable-lab')
         docker('exec', name, '/tmp/magpie-bun', '--version')
-        docker('exec', name, 'mkdir', '-p', '/config/magpie', '/config/ov-quality/node_modules/@openviking')
+        docker('exec', name, 'mkdir', '-p', '/config/magpie', '/config/ov-quality/node_modules/@openviking', '/config/ov-quality/dist')
         manifest = json.loads((ROOT / 'package.json').read_text())
-        for item in ['package.json', *manifest['files'], 'node_modules/@openviking/magpie-plugin', 'lab.mjs']:
+        for item in ['package.json', *manifest['files'], 'node_modules/@openviking/magpie-plugin', 'lab.mjs', 'lab-hermes.py']:
             if '..' in item or Path(item).is_absolute():
                 raise ValueError(item)
             docker('cp', item, name + ':/config/ov-quality/' + item)

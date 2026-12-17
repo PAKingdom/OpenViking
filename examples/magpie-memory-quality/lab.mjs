@@ -13,7 +13,13 @@ const put = (f, obj) =>
 const cli = (...args) =>
   execFileSync("/magpie", args, { timeout: 15000, encoding: "utf8" });
 const key = randomBytes(32).toString("hex");
-process.env.OV_QUALITY_HOOK_KEYS = JSON.stringify({ demo: key });
+const nativeKeys = Object.fromEntries(
+  ["codex", "claude-code", "hermes", "dsh"].map((id) => [
+    id,
+    randomBytes(32).toString("hex"),
+  ]),
+);
+process.env.OV_QUALITY_HOOK_KEYS = JSON.stringify({ demo: key, ...nativeKeys });
 // Local deterministic embeddings exercise the real OV index; no cloud model.
 const ov = "http://127.0.0.1:21933";
 const marker = "BLUE_SPRUCE_DEMO_741";
@@ -117,8 +123,8 @@ const options = {
   manual: true,
   gateway: true,
   keyIds: ["labkey"],
-  agents: ["codex", "node", "demo"],
-  nativeAgents: ["demo"],
+  agents: ["node", "demo", ...Object.keys(nativeKeys)],
+  nativeAgents: ["demo", ...Object.keys(nativeKeys)],
   gatewayTimeoutMs: 3000,
 };
 put("providers.json", {
@@ -210,6 +216,109 @@ try {
     console.log(tool, result.reason);
     assert.equal(result.reason, expected);
   }
+  const prompt = "fictional hook input";
+  for (const [id, k] of Object.entries(nativeKeys)) {
+    const childEnv = {
+      PATH: process.env.PATH,
+      OVQ_SIGN_KEY: k,
+      OVQ_SCOPE: "example",
+      OVQ_HUB_TOKEN: caller,
+      OVQ_TRANSCRIPT_ROOT: "/config",
+    };
+    if (id === "dsh") {
+      const { apply } = await import("./dist/dsh.mjs");
+      const handlers = new Map();
+      const session = { id };
+      apply({ on: (event, callback) => handlers.set(event, callback) });
+      let seq = 0;
+      const emit = (type, data) =>
+        handlers.get("session/event")(session, { type, data, seq: seq++ });
+      const message = (role, text) => ({
+        role,
+        content: [{ type: "text", text }],
+      });
+      Object.assign(process.env, {
+        OVQ_SIGN_KEY: k,
+        OVQ_HUB_TOKEN: caller,
+        OVQ_SCOPE: "example",
+      });
+      try {
+        emit("turn/start", { turn: 1 });
+        emit("user/message", {
+          ...message("user", prompt),
+          source: { kind: "user" },
+        });
+        emit("assistant/message", {
+          turn: 1,
+          message: message("assistant", "done"),
+          stream: [
+            {
+              type: "chunk",
+              chunk: { type: "finish", reason: { kind: "stop" } },
+            },
+          ],
+        });
+        emit("turn/end", { turn: 1, reason: { kind: "completed" } });
+        await handlers.get("session/flush")(session);
+      } finally {
+        for (const name of ["OVQ_SIGN_KEY", "OVQ_HUB_TOKEN", "OVQ_SCOPE"])
+          delete process.env[name];
+      }
+      continue;
+    }
+    const file = `/config/${id}.jsonl`;
+    const record =
+      id === "codex"
+        ? {
+            type: "response_item",
+            payload: {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: prompt }],
+            },
+          }
+        : { type: "user", message: { role: "user", content: prompt } };
+    fs.writeFileSync(file, JSON.stringify(record) + "\n", { flag: "wx" });
+    const payload =
+      id === "hermes"
+        ? {
+            session_id: id,
+            message_start: 0,
+            messages: [
+              { role: "user", content: prompt },
+              { role: "assistant", content: "done" },
+            ],
+          }
+        : {
+            session_id: id,
+            transcript_path: file,
+            hook_event_name: "Stop",
+            last_assistant_message: "done",
+          };
+    const run = (payload) =>
+      execFileSync(process.execPath, ["dist/client.mjs", id], {
+        input: JSON.stringify(payload),
+        env: {
+          OVQ_SIGN_KEY: k,
+          OVQ_SCOPE: "example",
+          OVQ_HUB_TOKEN: caller,
+          OVQ_TRANSCRIPT_ROOT: "/config",
+        },
+        timeout: 7500,
+      });
+    if (id === "hermes")
+      execFileSync("/tmp/labpy/bin/python3.13", ["-B", "-S", "lab-hermes.py"], {
+        env: {
+          ...childEnv,
+          LD_LIBRARY_PATH: "/tmp/labpy/lib",
+          PYTHONHOME: "/tmp/labpy",
+        },
+        input: JSON.stringify({ ...payload, agent_context: "primary" }),
+        timeout: 9500,
+      });
+    else run(payload);
+    console.log("native capture", id);
+  }
   const seen = [];
   const server = http.createServer(async (req, res) => {
     let raw = "";
@@ -248,13 +357,16 @@ try {
     "token: DEMO",
     "#临时会话",
     "after opt out",
+    "native already handled",
   ]) {
     const r = await fetch("http://127.0.0.1:3425/v1/chat/completions", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "user-agent": "codex/1.0",
-        "x-session-id": "demo-" + Math.min(5, seen.length),
+        "user-agent":
+          query === "native already handled" ? "codex/1.0" : "node/1.0",
+        "x-session-id":
+          "demo-" + (seen.length === 7 ? 7 : Math.min(5, seen.length)),
         authorization: "Bearer " + (query === "untrusted" ? denied : caller),
       },
       body: JSON.stringify({
@@ -271,9 +383,18 @@ try {
   const stats = await call("memory_status");
   console.log(stats);
   assert.equal(stats.refusal, 2);
-  assert.equal(stats.pending, 4);
+  assert.equal(stats.pending, 8);
   console.log("recall marker", seen);
-  assert.deepEqual(seen, [true, true, false, false, false, false, false]);
+  assert.deepEqual(seen, [
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]);
   assert.equal(stats.secret, 1);
   assert.equal(stats["opt-out"], 2);
   const runReview = (args, input = "") =>
@@ -286,7 +407,7 @@ try {
     );
   const items = runReview(["list"]);
   console.log("operator candidates", items.length);
-  assert.equal(items.length, 4);
+  assert.equal(items.length, 8);
   const manual = items.find((x) => x.user === "Test manual only");
   assert.equal(runReview(["reject", manual.ticket]).state, "dismissed");
   assert.equal(
@@ -307,7 +428,13 @@ try {
     approval.ticket,
   );
   assert.equal(sent.state, "published");
-  assert.equal(runReview(["list"]).length, 2);
+  const captured = items
+    .filter((x) => x.user === prompt)
+    .map((x) => x.agent)
+    .sort();
+  assert.deepEqual(captured, Object.keys(nativeKeys).sort());
+  console.log("verified native candidates", captured);
+  assert.equal(runReview(["list"]).length, 6);
   await assert.rejects(
     publish(
       { ...process.env, OV_QUALITY_PUBLISH: "create-only" },

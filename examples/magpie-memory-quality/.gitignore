@@ -3,3 +3,5 @@
 .env*
 *.tgz
 approved-text.txt
+dist/
+__pycache__/

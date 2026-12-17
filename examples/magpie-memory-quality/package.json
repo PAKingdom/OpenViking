@@ -1,11 +1,12 @@
 {
   "name": "ov-quality",
   "private": true,
-  "version": "0.3.0-dev",
+  "version": "0.4.0-dev",
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs"
+    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs",
+    "build": "esbuild client.mjs dsh.mjs --bundle --platform=node --format=esm --outdir=dist --out-extension:.js=.mjs && node build-flow.mjs"
   },
   "magpie": {
     "name": "OV Quality (candidate preview)",
@@ -34,7 +35,8 @@
     "@openviking/magpie-plugin": "0.2.9"
   },
   "devDependencies": {
-    "@openviking/hermes-plugin": "3.0.2"
+    "@openviking/hermes-plugin": "3.0.2",
+    "esbuild": "0.28.2"
   },
   "files": [
     "adapter.mjs",
@@ -45,6 +47,9 @@
     "sign.mjs",
     "state.mjs",
     "store.mjs",
-    "review.mjs"
+    "review.mjs",
+    "dist/client.mjs",
+    "dist/hermes_flow.py",
+    "dist/dsh.mjs"
   ]
 }

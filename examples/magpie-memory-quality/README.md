@@ -1,6 +1,16 @@
-# Magpie Memory Quality · 阶段 3
+# Magpie Memory Quality · 阶段 4
 
-`0.3.0-dev` 是 OpenViking Fork 中的实验插件，复用官方 `@openviking/magpie-plugin` 0.2.9 的消息解析、查询构造和上下文封装。**仅供隔离验收**。默认关闭所有入口。MCP 和网关只能提出候选，发布只通过独立的本地管理命令进行。每条必须由操作者提供、确认最终正文。当前仅支持用户同意跨项目使用的个人偏好。不要把项目或 peer 私有内容发布到个人偏好目录。
+`0.4.0-dev` 是 OpenViking Fork 中的实验插件，复用官方 `@openviking/magpie-plugin` 0.2.9 的消息解析、查询构造和上下文封装。**仅供隔离验收**。默认关闭所有入口。MCP 和网关只能提出候选，发布只通过独立的本地管理命令进行。每条必须由操作者提供、确认最终正文。当前仅支持用户同意跨项目使用的个人偏好。不要把项目或 peer 私有内容发布到个人偏好目录。
+
+## 客户端采集（实验）
+
+先在完整仓库中 `npm ci --ignore-scripts`、`npm run build`，再运行 `npm test`、`python -B -m unittest hermes_test` 和下文隔离验证。`dist` 由本地构建生成。不要直接把测试配置用于真实用户。
+
+- Codex CLI / 支持相同事件的 App：`node dist/client.mjs codex`。Claude Code / Desktop Code：`node dist/client.mjs claude-code`。标准输入为 `Stop` JSON；设置 `OVQ_TRANSCRIPT_ROOT` 为该客户端专属、可信的 JSONL 根目录。仅处理不超过 16 MiB 的转录，要求最后答复字段。普通桌面 Chat 未适配。
+- Hermes：在隔离宿主内按 `hermes_flow.py` 说明显式替换 Flow，保持 `dist/hermes_flow.py` 与 `dist/client.mjs` 同目录。仅传入当前 profile 的设置。不会自动安装或恢复原流程。
+- DeepSeek Harness：由可信 Cordis 插件加载 `dist/dsh.mjs` 的 `apply(ctx)`。需连续的用户消息、完成标记、序号和结束事件。证据不足即跳过。
+- 客户端使用进程专属 `OVQ_SIGN_KEY`（每种 Agent 独立随机密钥）、`OVQ_SCOPE`（独立工作区标识）及 `OVQ_HUB_TOKEN`（仅授权采集工具）。不要在所有终端或不可信插件间共享。服务端 `agents` 与 `nativeAgents` 对齐 `codex`、`claude-code`、`hermes`、`dsh`，配置匹配的 `OV_QUALITY_HOOK_KEYS`。固定回环 Hub 地址 `http://127.0.0.1:3425/mcp/magpie/hub`，不跟随重定向。只发用户和最终答复等必要字段；Hub 收到明文后才过滤，签名不提供保密。没有自动重试。
+- 原生采集模式也跳过对应网关召回。需要另行配置只读检索；原有写入 Hook、后台重放、记忆镜像与直连 MCP 不受这里控制。不得把采集器直接叠加到原写入流程。只验证合成事件到隔离 Hub，尚未验证实际宿主的触发、权限和 Agent 识别。所有适配器视为暂定来源，不计独立确证。只在完成事件到达后识别编辑，无法保证阻止迟到事件、标识变化、缺失回调或重生成期间旧票据的发布。
 
 ## 审核与存储
 
