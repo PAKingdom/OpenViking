@@ -1,0 +1,27 @@
+{
+  "name": "ov-quality",
+  "private": true,
+  "version": "0.1.0-dev",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "test": "node --test quality.test.mjs"
+  },
+  "magpie": {
+    "name": "OV Quality (offline preview)",
+    "hooks": "./hooks.mjs",
+    "options": {
+      "enabled": false,
+      "manual": false,
+      "gateway": false,
+      "agents": [],
+      "keyIds": []
+    }
+  },
+  "dependencies": {
+    "@openviking/magpie-plugin": "0.2.9"
+  },
+  "devDependencies": {
+    "@openviking/hermes-plugin": "3.0.2"
+  }
+}
