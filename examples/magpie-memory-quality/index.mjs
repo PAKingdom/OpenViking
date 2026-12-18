@@ -22,6 +22,13 @@ import { record } from "./quality.mjs";
 import { verify } from "./sign.mjs";
 import { counts, report } from "./state.mjs";
 import { createHash } from "node:crypto";
+import { createOrganizerScheduler } from "./organizer-scheduler.mjs";
+import { runJob } from "./organize.mjs";
+
+const organizer = createOrganizerScheduler({
+  runJob,
+  onError: () => {},
+});
 const str = { type: "string", minLength: 1, maxLength: 65000 };
 function tool(description, properties, execute) {
   return {
@@ -37,6 +44,7 @@ function tool(description, properties, execute) {
 }
 export default async function plugin(input, options = {}, env = process.env) {
   if (options.enabled !== true) return { tool: {} };
+  organizer.schedule(env, options);
   return {
     tool: {
       ...(Array.isArray(options.nativeRecallAgents) &&

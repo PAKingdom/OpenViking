@@ -83,7 +83,7 @@ docker exec magpie node /config/ov-quality/organize.mjs
 & "$src/deploy/schedule.ps1" -Register
 ```
 
-脚本无参数只检查计划。注册时先实际调用一次整理程序，可能处理已符合条件的原文，然后创建 `OpenViking-Magpie-Organize-B`。它依赖交互用户已登录、Docker Desktop 正常、容器名为 `magpie`。现有同名任务不会被覆盖。每 15 分钟运行，跳过重叠实例。默认静置 30 分钟；积压、失败、长文本、休眠和多作用域可能延后处理。`idle` 表示暂时无合格输入，`disabled` 请检查环境和插件开关。
+脚本无参数只检查计划。注册时先实际调用一次整理程序，可能处理已符合条件的原文，然后创建 `OpenViking-Magpie-Organize-B`。它依赖交互用户已登录、Docker Desktop 正常、容器名为 `magpie`。现有同名任务不会被覆盖。每 15 分钟运行，跳过重叠实例。插件会在采集入口内置去重后台整理器。新证据静置约 30 分钟后，插件自行调用 `group/ov-memory`，不会阻塞聊天，也不会自动发布。Magpie 重启后，下一次插件调用会继续检查积压。Windows 计划任务只用于插件进程异常或长期没有请求时的恢复检查。
 
 ## 4. 分别接入客户端
 
