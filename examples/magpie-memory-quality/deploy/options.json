@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "persist": true,
+  "manual": false,
+  "reviewMode": "organized",
+  "gateway": false,
+  "autoCapture": false,
+  "autoRecall": false,
+  "agents": ["codex", "claude-code", "hermes", "dsh"],
+  "nativeAgents": ["codex", "claude-code", "hermes", "dsh"],
+  "nativeRecallAgents": [],
+  "excludePhrases": [],
+  "peerId": "magpie"
+}

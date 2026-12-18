@@ -1,0 +1,20 @@
+# Fresh installation only. Existing installations should merge settings, not replace volumes.
+name: ovq-magpie
+services:
+  magpie:
+    image: ghcr.io/pakingdom/magpie@sha256:5abba3861e2b041c9b293384df52394e4be137e500753ba20be8f2d37427d483
+    platform: linux/amd64
+    container_name: magpie
+    restart: unless-stopped
+    command: [web, --addr, '0.0.0.0:3430', --no-open]
+    ports:
+      - '127.0.0.1:3425:3425'
+      - '127.0.0.1:3430:3430'
+    env_file:
+      - path: ./private/ovq.env
+        format: raw
+    volumes:
+      - config:/config
+      - ./release:/opt/ovq-release:ro
+volumes:
+  config: {}

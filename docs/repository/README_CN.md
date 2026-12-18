@@ -41,7 +41,11 @@
 
 ## 本分支改动 · Magpie 记忆质量控制
 
-[ov-quality 0.5.1-dev](../../examples/magpie-memory-quality/README.md) 通过 Magpie 网关或签名 Hook 采集候选，筛除部分拒答、中断和敏感信息。可选加密持久化和[审核页面](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef)默认关闭。批准不等于发布；目前只支持人工确认后新建个人偏好并回读核对。
+**[增强版安装、迁移和卸载](../../examples/magpie-memory-quality/deploy/README.md)** · [Docker Compose](../../examples/magpie-memory-quality/deploy/compose.yaml) · [配置参考](../../examples/magpie-memory-quality/README.md)
+
+使用方案 B 时，AI 先整理，用户逐条审核。下方的上游安装器适用于原生接入，不要重复注册两套采集 Hook。
+
+[ov-quality 0.6.0-dev](../../examples/magpie-memory-quality/README.md) 通过 Magpie 网关或签名 Hook 采集候选，筛除部分拒答、中断和敏感信息。可选加密持久化和[审核页面](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef)默认关闭。批准不等于发布；目前只支持人工确认后新建个人偏好并回读核对。
 
 **已验证**：隔离测试覆盖候选审核、重启恢复、发布回读及[可选原生召回](https://github.com/PAKingdom/OpenViking/commit/0debfe36cdd752935199cf9b5358aa940cd63480)。使用本地模拟模型验证了 Windows Codex CLI、Linux Claude Code 的 Stop 事件，并单独测试了 Hermes Provider 和 DeepSeek Harness 的事件处理。
 

@@ -41,7 +41,11 @@ English / [中文](docs/repository/README_CN.md) / [日本語](docs/repository/R
 
 ## Fork changes — Magpie memory quality
 
-[ov-quality 0.5.1-dev](examples/magpie-memory-quality/README.md) accepts candidates from Magpie Gateway or signed hooks. It screens for refusals, interrupted replies and possible secrets. Encrypted persistence and the [review bridge](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef) are opt-in. Approval does not publish. Only explicitly confirmed personal preferences are eligible for create-only publication with readback.
+**[Install or migrate ov-quality 0.6.0-dev](examples/magpie-memory-quality/deploy/README.md)** · [Compose](examples/magpie-memory-quality/deploy/compose.yaml) · [English quick start](examples/magpie-memory-quality/README.md#english-quick-start)
+
+Use the fork guide for AI organization before review. Do not layer the upstream capture hooks below over this integration.
+
+[ov-quality 0.6.0-dev](examples/magpie-memory-quality/README.md) accepts candidates from Magpie Gateway or signed hooks. It screens for refusals, interrupted replies and possible secrets. Encrypted persistence and the [review bridge](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef) are opt-in. Approval does not publish. Only explicitly confirmed personal preferences are eligible for create-only publication with readback.
 
 **Verified in isolation:** review, process restart, publication, readback and [optional native recall](https://github.com/PAKingdom/OpenViking/commit/0debfe36cdd752935199cf9b5358aa940cd63480). Local model fixtures exercised Windows Codex CLI and Linux Claude Code Stop hooks. Hermes provider and DeepSeek Harness event handling were tested separately.
 

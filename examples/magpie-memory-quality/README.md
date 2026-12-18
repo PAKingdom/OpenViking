@@ -1,4 +1,14 @@
-# Magpie Memory Quality · 阶段 5
+# Magpie Memory Quality · 0.6.0-dev
+
+**[从零安装、旧版迁移、四端配置、检查和回滚](deploy/README.md)** · [Compose 模板](deploy/compose.yaml) · [密钥初始化](deploy/init.py) · [Windows 计划任务](deploy/schedule.ps1)
+
+## English quick start
+
+Follow the [step-by-step installation guide](deploy/README.md) for Windows and Docker Desktop. Use the `feat/ov-memory-quality` branch and the matching [Magpie host](https://github.com/PAKingdom/magpie/tree/feat/strict-routing). The upstream installer configures a different capture path. Keep existing volumes and credentials when migrating.
+
+From this directory run `npm ci --ignore-scripts`, `npm run build`, `npm test` and `python -B deploy/check.py`. For a fresh install only, run `python deploy/init.py` with a new absolute directory outside Git. Package the plugin and install its production dependency in the trusted container directory. Enable the Hub, provision a model-only organizer key and independent MCP keys, then configure each adapter. Native recall, organization and publication require separate opt-ins. The organizer sends filtered user evidence to `group/ov-memory`. Review every suggestion before explicitly publishing it. Preserve the private configuration and cold backup. Verify the old registration is unused before retiring it.
+
+## 适用范围
 
 管理页通过 Magpie 的 `magpie.page` 清单加载。原生 Memory 保持独立。候选管理依赖配套的 Magpie 管理接口和持久化配置，普通 MCP 无法调用 `admin.mjs`。界面中的已发布列表只覆盖当前候选库仍保留的发布记录。拦截、敏感和重复计数从启用本版本的持久化开始累计，操作记录最多 100 条，不包含正文。隔离测试需要先运行 `npm run build`，并使用含 `/usr/local` Python 3.13 的 OpenViking 测试镜像。
 
@@ -71,6 +81,7 @@ node review.mjs purge
 ```sh
 cd examples/magpie-memory-quality
 npm ci --ignore-scripts --no-audit --no-fund
+npm run build
 npm test
 node matrix.mjs
 ```
@@ -86,12 +97,13 @@ node matrix.mjs
 - `enabled` 是总开关。`gateway` 启用网关回调，`autoCapture` 和 `autoRecall` 分别显式启用。要求稳定会话 ID、`agents` 及 `keyIds` 双白名单。身份信任以网关认证的密钥为准；Agent 标识只用于筛选。仅允许同一用户信任域，不能用此配置隔离多个用户。
 - `nativeAgents` 指定原生 Hook 接管的客户端，网关对其同时跳过自动召回和采集。两条采集通道同时开启时，签名提交仅接受该列表中的 Agent。`excludedModels` 可额外排除模型，内置排除 `group/ov-memory` 和 `group/ov-embedding`。标题、子代理、缺少完整历史的请求和可识别的原生注入会跳过。
 - `autoRecall` 还要求 `recallModels` 精确匹配请求模型及设置 `peerId`。查询使用 `peer_scope=actor`，允许用户本人和指定 peer 的内容。网关下游可能进行路由和重试，只允许全部上游均获授权的模型。`OV_QUALITY_URL` 仅接受 `http://127.0.0.1:21933` 或 `http://host.docker.internal:21933`。通过 Magpie 进程环境提供 `OV_QUALITY_API_KEY` 用户密钥，不在 Options 中保存凭据。插件宿主环境仅适合可信插件。
-- `excludePhrases` 是最多 100 条字面短语，匹配后不保留候选。`#不召回` 仅跳过查询，`#不记忆` 跳过本轮查询和采集，`#临时会话` 清除当前作用域会话的待审记录并在本进程中停止该会话的查询和采集。仅在插件能识别的消息上生效，不控制网关自己的日志、客户端本地历史或其他插件。
+- `excludePhrases` 是最多 100 条字面短语，匹配后不保留候选。`#不召回` 仅跳过查询，`#不记忆` 跳过本轮查询和采集，`#临时会话` 清除当前作用域会话的待审记录并停止该会话的查询和采集，持久模式重启后仍有效。仅在插件能识别的消息上生效，不控制网关自己的日志、客户端本地历史或其他插件。
 
 ## MCP Hub
 
 | 工具 | 用途 |
 |---|---|
+| `ov-quality__recall_context` | 仅为明确允许的原生客户端提供签名召回，不读取待审证据。 |
 | `ov-quality__capture_turn` | 接收 `sign.mjs` 签名的 JSON，使用 `agent`、`scope`、`session`、`slot`、正整数 `revision`、`user` 和 `answer`。`OV_QUALITY_HOOK_KEYS` 由运行环境提供，格式为 Agent 名到独立随机密钥的 JSON 对象，密钥至少 32 字符。签名时钟偏差限制为 60 秒。 |
 | `ov-quality__remember` | 需启用 `manual`，仅接收不可信手动提案，不能独立确认。Magpie 工具上下文不提供网关 Key ID，访问权限由宿主限制，网关白名单不适用于 MCP。 |
 | `ov-quality__memory_status` | 仅返回进程内累计决策计数，包含重复或失效的历史判断。 |
@@ -100,5 +112,5 @@ node matrix.mjs
 
 ## 限制
 
-- 每库最多 1024 个记录槽、1024 个持久驳回摘要和 1024 个临时会话标记。临时标记超限时整个库停止采集和召回。持久模式下该状态跨重启保留。关闭 `persist` 使用独立的易失内存池，不继承持久池的隐私标记。计数器只统计本进程。候选存用户文本，助手回复只参与过滤。正则无法识别全部敏感内容或拒答。
-- 当前为小容量快照实现，每次事务会读写整个加密快照。尚未验证高并发性能、故障恢复迁移和多租户隔离。网关历史位置仅估计槽位，缺失编辑或分支信息时不能可靠撤回。原生客户端、直连 MCP 和 REST 写入仍可能绕过本插件。第 4 阶段进行客户端接管，第 5 阶段开发可视化管理。
+- 每库最多 1024 个记录槽、1024 个持久驳回摘要和 1024 个临时会话标记。临时标记超限时整个库停止采集和召回。持久模式下该状态跨重启保留。关闭 `persist` 使用独立的易失内存池，不继承持久池的隐私标记。MCP 计数器只统计本进程，持久库另存部分过滤计数及最近的审核操作。候选存用户文本，助手回复只参与过滤。正则无法识别全部敏感内容或拒答。
+- 当前为小容量快照实现，每次事务会读写整个加密快照。尚未验证高并发性能、故障恢复迁移和多租户隔离。网关历史位置仅估计槽位，缺失编辑或分支信息时不能可靠撤回。原生客户端、直连 MCP 和 REST 写入仍可能绕过本插件。切换后需核查每个实际使用的客户端和工作区。
