@@ -126,7 +126,7 @@ export default async function plugin(input, options = {}, env = process.env) {
             typeof turn.slot !== "string"
           )
             return report({ reason: "invalid" });
-          return submit(options, env, (db) =>
+          const result = submit(options, env, (db) =>
             record(
               db,
               {
@@ -139,6 +139,8 @@ export default async function plugin(input, options = {}, env = process.env) {
               options,
             ),
           );
+          if (result?.reason === "pending") organizer.schedule(env, options);
+          return result;
         },
       ),
       remember: tool(
