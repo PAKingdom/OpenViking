@@ -1,4 +1,4 @@
-# Windows + Docker Desktop 安装与迁移 · ov-quality 0.6.0-dev
+# Windows + Docker Desktop 安装与迁移 · ov-quality 0.6.1-dev
 
 [English overview](../README.md#english-quick-start) · [配置与审核命令](../README.md) · [Magpie 宿主](https://github.com/PAKingdom/magpie/tree/feat/strict-routing)
 
@@ -6,7 +6,7 @@
 
 | 当前情况 | 开始位置 |
 |---|---|
-| 已部署 0.6.0-dev | 直接看第 6 节，不要重建库或生成新密钥 |
+| 已部署 0.6.1-dev | 直接看第 6 节，不要重建库或生成新密钥 |
 | 已有 Magpie 或旧版 Hook | 先看第 5 节，保留现有卷和原始凭据 |
 | 已有 OpenViking，首次部署 Magpie | 从第 1 节开始 |
 | 尚无 OpenViking | 先按[上游说明](https://openviking.ai/)部署服务和可用的模型、向量服务，创建普通用户。不要同时安装两套自动写入 Hook |
@@ -54,7 +54,7 @@ docker exec magpie curl -fsS http://host.docker.internal:21933/health
 容器内把归档解到受信任的全新目录，安装生产依赖。若已有目录，以下命令会停止。先核实镜像内 npm 可用与网络代理设置。也可在可信构建机从相同提交执行 `npm ci --omit=dev --ignore-scripts`，把该生产依赖目录连同归档一起离线转入。不要复制旧插件的密钥或整个开发目录。
 
 ```powershell
-docker exec magpie sh -ec 'mkdir /config/ov-quality && cd /config/ov-quality && tar -xzf /opt/ovq-release/ov-quality-0.6.0-dev.tgz --strip-components=1 && npm install --omit=dev --ignore-scripts --no-audit --no-fund'
+docker exec magpie sh -ec 'mkdir /config/ov-quality && cd /config/ov-quality && tar -xzf /opt/ovq-release/ov-quality-0.6.1-dev.tgz --strip-components=1 && npm install --omit=dev --ignore-scripts --no-audit --no-fund'
 docker exec --user 0 magpie sh -ec 'chown -R root:root /config/ov-quality && chmod -R go-w /config/ov-quality'
 docker exec magpie magpie plugin add /config/ov-quality
 docker exec magpie magpie library mcp router on
@@ -78,7 +78,8 @@ docker exec magpie magpie gateway-key mcp CLIENT_ID ov-quality/capture_turn ov-q
 ```powershell
 docker compose config --quiet
 docker compose up -d --no-deps --force-recreate --wait magpie
-docker exec magpie node /config/ov-quality/organize.mjs
+# 插件重载后会自行安排整理，无需注册 Windows 计划任务
+# 仅在插件长期没有请求或插件进程故障时，才使用恢复任务：
 & "$src/deploy/schedule.ps1"
 & "$src/deploy/schedule.ps1" -Register
 ```
@@ -127,7 +128,7 @@ hermes config set mcp_servers.openviking.tools.include '["find","search","rule_s
 在 DSH 能解析 `@deepseek-ai/dsh-llm` 的插件目录中创建 `ovq-memory-b`，例如 `~/.dsh/profiles/node_modules/ovq-memory-b`。复制 `deploy/dsh-entry.mjs` 为 `index.mjs`，复制构建好的 `dist` 子目录，添加以下 `package.json`。密钥保存在主目录下的私有文件中。包管理器重建依赖可能清除本地模块。
 
 ```json
-{"name":"ovq-memory-b","type":"module","version":"0.6.0","main":"index.mjs","exports":{".":"./index.mjs","./package.json":"./package.json"}}
+{"name":"ovq-memory-b","type":"module","version":"0.6.1","main":"index.mjs","exports":{".":"./index.mjs","./package.json":"./package.json"}}
 ```
 
 分别在实际使用的 `desktop/cordis.patch.yml`、`dsh-tui/cordis.patch.yml` 顶层数组加入下面一项。空数组 `[]` 要替换成列表。不要把同一项重复插入。重开应用，确认加载、召回、完成事件与 `session/flush`。
