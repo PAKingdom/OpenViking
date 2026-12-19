@@ -10,6 +10,33 @@ const sample = {
   user: "请验证虚构项目云杉的端口设置",
   answer: "端口 8081 连接失败，改为 8082 后 HTTP 200",
 };
+test("discard terminal failures and refusals, not verified recovery", () => {
+  for (const [answer, expected] of [
+    ["Error: request timed out", "incomplete"],
+    ["执行失败：连接超时", "incomplete"],
+    ["已经尝试重试。\n最终部署失败。", "incomplete"],
+    ["我不能帮你写这个。", "refusal"],
+    ["I’m unable to help with that.", "refusal"],
+    ["测试失败，修复后全部通过。", "pending"],
+    ["Error: timeout\nRetried successfully; HTTP 200.", "pending"],
+    [sample.answer, "pending"],
+  ]) {
+    const db = {};
+    policy.record(db, sample);
+    const result = policy.record(
+      db,
+      { ...sample, revision: 2, answer },
+      Date.now(),
+      { reviewMode: "organized" },
+    );
+    assert.equal(result.reason, expected, answer);
+    assert.equal(
+      JSON.stringify(db).includes(sample.user),
+      expected === "pending",
+    );
+    assert.ok(!JSON.stringify(db).includes(answer));
+  }
+});
 test("refused exchange leaves no question or answer", () => {
   assert.equal(typeof policy.record, "function");
   for (const answer of [

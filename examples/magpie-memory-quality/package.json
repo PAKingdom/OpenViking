@@ -1,11 +1,11 @@
 {
   "name": "ov-quality",
   "private": true,
-  "version": "0.6.1-dev",
+  "version": "0.7.0-dev",
   "type": "module",
   "main": "index.mjs",
   "scripts": {
-    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs admin.test.mjs phase65.test.mjs page.test.cjs bgate.test.mjs organize.test.mjs organizer-scheduler.test.mjs",
+    "test": "node --test quality.test.mjs phase2.test.mjs phase3.test.mjs phase4.test.mjs dsh.test.mjs admin.test.mjs phase65.test.mjs page.test.cjs bgate.test.mjs organize.test.mjs organizer-scheduler.test.mjs native.test.mjs",
     "build": "esbuild client.mjs dsh.mjs --bundle --platform=node --format=esm --outdir=dist --out-extension:.js=.mjs && node build-flow.mjs"
   },
   "magpie": {
@@ -46,6 +46,7 @@
     "adapter.mjs",
     "hooks.mjs",
     "index.mjs",
+    "native.mjs",
     "quality.mjs",
     "recall.mjs",
     "sign.mjs",

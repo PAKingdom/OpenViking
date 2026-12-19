@@ -41,13 +41,11 @@
 
 ## 本分支改动 · Magpie 记忆质量控制
 
-**[增强版安装、迁移和卸载](../../examples/magpie-memory-quality/deploy/README.md)** · [Docker Compose](../../examples/magpie-memory-quality/deploy/compose.yaml) · [配置参考](../../examples/magpie-memory-quality/README.md)
+**[ov-quality 0.7.0-dev](../../examples/magpie-memory-quality/README.md)** · [安装、迁移与回滚](../../examples/magpie-memory-quality/deploy/README.md)
 
-使用方案 B 时，AI 先整理，用户逐条审核。下方的上游安装器适用于原生接入，不要重复注册两套采集 Hook。
+显式开启 `native` 后，Codex、Claude Code、Hermes 和 DeepSeek Harness 通过签名 Hook 逐轮提交。Magpie 跳过检测到的拒答、失败和敏感内容，不丢弃前后正常轮次。OpenViking 接收通过检查的问答，按原生会话策略自动提取，无须逐条审核。会话接收成功不代表一定生成长期记忆。
 
-[ov-quality 0.6.1-dev](../../examples/magpie-memory-quality/README.md) 通过 Magpie 网关或签名 Hook 采集候选，筛除部分拒答、中断和敏感信息。采集成功后，插件会在静置期后自行安排去重后台整理，只生成待审核候选，不自动发布。可选加密持久化和[审核页面](https://github.com/PAKingdom/magpie/commit/edc104c4e61e25f29e732000cce6ab6a8d271eef)默认关闭。批准不等于发布。Windows 计划任务仅作为插件空闲或不可用时的恢复手段。
-
-**已验证**：隔离测试覆盖候选审核、重启恢复、发布回读及[可选原生召回](https://github.com/PAKingdom/OpenViking/commit/0debfe36cdd752935199cf9b5358aa940cd63480)。使用本地模拟模型验证了 Windows Codex CLI、Linux Claude Code 的 Stop 事件，并单独测试了 Hermes Provider 和 DeepSeek Harness 的事件处理。
+模板仍默认使用 `organized` 人工审核模式。两条采集路径二选一，不要叠加上游 Hook。隔离测试覆盖按轮过滤和会话接收，不代表四端都已验证生产提取。
 
 **接入限制**：Codex App、Claude Desktop Code 仍需逐端验证，普通桌面聊天不在此范围。只有所有可能接收记忆的模型均获授权时，才开启原生召回。直连 MCP、旧 Hook 和历史重放可绕过审核。升级前备份客户端配置、加密库与匹配凭据。逐端切换，回退时先停新入口，再恢复旧配置和库副本。
 

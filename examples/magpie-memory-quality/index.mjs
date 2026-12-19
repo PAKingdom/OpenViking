@@ -1,3 +1,4 @@
+import { captureNative } from "./native.mjs";
 import { useStore } from "./store.mjs";
 import { sessionOptOut, exclude } from "./quality.mjs";
 import { lookupNative } from "./recall.mjs";
@@ -102,7 +103,7 @@ export default async function plugin(input, options = {}, env = process.env) {
           }
         : {}),
       capture_turn: tool(
-        "Signed hook input only. No production writes.",
+        "Signed hook input only. Native mode sends admitted turns to OpenViking.",
         { body: str, ts: { type: "integer" }, signature: str },
         async (args) => {
           const turn = authenticate(args, env);
@@ -126,6 +127,8 @@ export default async function plugin(input, options = {}, env = process.env) {
             typeof turn.slot !== "string"
           )
             return report({ reason: "invalid" });
+          if (options.reviewMode === "native")
+            return report(await captureNative(turn, options, env));
           const result = submit(options, env, (db) =>
             record(
               db,

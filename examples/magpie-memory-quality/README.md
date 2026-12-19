@@ -1,18 +1,28 @@
-# Magpie Memory Quality · 0.6.1-dev
+# Magpie Memory Quality · 0.7.0-dev
+
+## Native 模式（显式启用）
+
+签名客户端设置 `reviewMode: "native"`、`enabled: true`、`persist: true`，在 `agents` 和 `nativeAgents` 列出受信客户端；关闭 `gateway`、`autoCapture` 和 `manual`，停用旧定时整理任务。沿用召回连接、用户权限、peer 和加密存储配置。下文方案 B 为旧模式，不能并行采集。
+
+仅将通过检查的当前用户消息和助手回复成对追加到 OpenViking 会话；服务器按自身策略自动提取，不经过人工审核。回执 pending 仅表示已接收，不保证产生长期记忆。过滤并非事实核验。签名端若独立提供 `verifiedSteps`（id、verified=true、status=success、summary），拒答时仅允许通过检查的独立结果；普通终轮事件不推断步骤。已发送的轮次不会因后续编辑自动撤回。旧候选不回放。回退前暂停采集，恢复旧包和配置；回退不删除已经提交的 OpenViking 会话。
+
+**原生回执与去重：** `sent` 回执保留 30 天，超过 30 天后重放同一轮次可能再次追加。写入结果不明确时，`uncertain` 回执永不过期，阻止重发，须人工核对。每个存储最多容纳 8192 条原生回执（含 `uncertain` 和 `blocked`）；清理过期回执后若仍满，新位置返回 `capacity`，不发送消息。
 
 **[从零安装、旧版迁移、四端配置、检查和回滚](deploy/README.md)** · [Compose 模板](deploy/compose.yaml) · [密钥初始化](deploy/init.py) · [Windows 计划任务](deploy/schedule.ps1)
 
 ## English quick start
 
-Follow the [step-by-step installation guide](deploy/README.md) for Windows and Docker Desktop. Use the `feat/ov-memory-quality` branch and the matching [Magpie host](https://github.com/PAKingdom/magpie/tree/feat/strict-routing). The upstream installer configures a different capture path. Keep existing volumes and credentials when migrating.
+Use `main` from this fork. Follow the [installation guide](deploy/README.md). Build with `npm ci --ignore-scripts`, `npm run build` and `npm test`. The template uses `organized` review. To enable automatic extraction, explicitly change `reviewMode` to `native` before importing options. Configure signed client keys and OpenViking access; leave the organizer and its Windows task off.
 
-From this directory run `npm ci --ignore-scripts`, `npm run build`, `npm test` and `python -B deploy/check.py`. For a fresh install only, run `python deploy/init.py` with a new absolute directory outside Git. Package the plugin and install its production dependency in the trusted container directory. Enable the Hub, provision a model-only organizer key and independent MCP keys, then configure each adapter. Native recall, organization and publication require separate opt-ins. The organizer sends filtered user evidence to `group/ov-memory`. Review every suggestion before explicitly publishing it. Preserve the private configuration and cold backup. Verify the old registration is unused before retiring it.
+Native sends accepted user **and assistant** text to the server, without a review gate. Detected refusals are skipped by turn. Only separately verified step summaries supplied by a trusted client can survive a refused turn. Existing messages are not retracted on edits. Old candidates are not replayed.
 
-## 适用范围
+**Native receipts and deduplication:** `sent` receipts are retained for 30 days. Replaying a turn after that window may append it again. An ambiguous write leaves an `uncertain` receipt that never expires and blocks retries until manually reconciled. Each store holds up to 8192 native receipts, including `uncertain` and `blocked` entries. If the store is still full after expired receipts are removed, new slots return `capacity` without sending messages.
+
+## 适用范围（以下审核流程仅适用于旧模式）
 
 管理页通过 Magpie 的 `magpie.page` 清单加载。原生 Memory 保持独立。候选管理依赖配套的 Magpie 管理接口和持久化配置，普通 MCP 无法调用 `admin.mjs`。界面中的已发布列表只覆盖当前候选库仍保留的发布记录。拦截、敏感和重复计数从启用本版本的持久化开始累计，操作记录最多 100 条，不包含正文。隔离测试需要先运行 `npm run build`，并使用含 `/usr/local` Python 3.13 的 OpenViking 测试镜像。
 
-`0.6.1-dev` 是 OpenViking Fork 中的实验插件，复用官方 `@openviking/magpie-plugin` 0.2.9 的消息解析、查询构造和上下文封装。**仅供隔离验收**。默认关闭所有入口。MCP 和网关只能提出候选，发布必须通过管理页面或本地审核命令单独确认。每条必须由操作者提供、确认最终正文。当前仅支持用户同意跨项目使用的个人偏好。不要把项目或 peer 私有内容发布到个人偏好目录。
+`organized` 模式 是 OpenViking Fork 中的实验插件，复用官方 `@openviking/magpie-plugin` 0.2.9 的消息解析、查询构造和上下文封装。**仅供隔离验收**。默认关闭所有入口。MCP 和网关只能提出候选，发布必须通过管理页面或本地审核命令单独确认。每条必须由操作者提供、确认最终正文。当前仅支持用户同意跨项目使用的个人偏好。不要把项目或 peer 私有内容发布到个人偏好目录。
 
 ## 方案 B：先整理再审核
 

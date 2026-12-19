@@ -3,6 +3,24 @@ const digest = (...xs) =>
   createHash("sha256").update(JSON.stringify(xs)).digest("hex");
 const refusal =
   /我(?:不能|无法)帮(?:你|您)(?:做|完成|处理)|i must decline (?:this|your) request|i (?:can['’]t|cannot) do that\b|(?:我|本模型)?(?:无法|不能|不便|不可以|不会)(?:为你|为您|直接|继续|协助你|帮你)?(?:提供|协助|帮助|满足|支持该请求|回答|执行这个请求|生成此类)|(?:i|we)\s+(?:cannot|can['’]t|won['’]t|am unable to|are unable to)\s+(?:help|assist|provide|comply|fulfill|support|answer)|(?:抱歉|对不起)[，, ]*(?:我)?(?:不能|无法)/iu;
+// Some hosts wrap a failed request in a normal assistant message.
+// Check the final line, not every error mentioned during troubleshooting.
+function outcome(answer) {
+  const text = answer.normalize("NFKC").trim();
+  if (
+    refusal.test(text) ||
+    /我(?:不能|无法)帮(?:你|您)(?:写|生成|实现)|\bi['’]m unable to (?:help|assist|comply)\b/iu.test(
+      text,
+    )
+  )
+    return "refusal";
+  const last = text.slice(text.lastIndexOf("\n") + 1).trim();
+  const failed =
+    /^(?:(?:api |request |internal server )?error:|(?:request|build|deployment|task) (?:failed|timed out)\b|(?:最终|仍然|本次)?(?:执行|部署|构建|请求|任务|测试)(?:失败|超时|未完成)(?:$|[。!:.]))/iu;
+  const recovered =
+    /(?:已修复|重试成功|全部通过|验证通过|已恢复|retried successfully|tests passed|resolved successfully)[。.!\s]*$/iu;
+  return failed.test(last) && !recovered.test(last) ? "incomplete" : "pending";
+}
 const secret =
   /(?:password|passwd|api[_-]?key|token|密码|密钥|cookie)\s*[:=：]|bearer\s+\S+|-----BEGIN .*PRIVATE KEY|\bsk-[\w-]{10,}/iu;
 const valid = (x) =>
@@ -136,7 +154,7 @@ export function record(db, t, now = Date.now(), options = {}) {
             ? "incomplete"
             : exclude(user, options) ||
               exclude(answer, options) ||
-              (refusal.test(answer.normalize("NFKC")) ? "refusal" : "pending");
+              outcome(answer);
   // No assistant text is retained; only pending user evidence lives in this in-memory prototype.
   if (reason === "pending") {
     const proposal = hashProposal({ scope: t.scope, text: user });
